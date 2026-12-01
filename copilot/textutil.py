@@ -189,21 +189,31 @@ def unique(items: Iterable[str]) -> List[str]:
 
 
 def within_distance(a: str, b: str, limit: int) -> bool:
-    """Levenshtein distance <= limit (banded, early exit)."""
+    """Edit distance <= limit, where swapping two neighbouring letters counts as one edit.
+
+    (Optimal string alignment distance.) "becuase" is one edit from "because": swapped letters
+    are the most common typo, and a nervous or fast typist must not lose a match for them.
+    """
     if a == b:
         return True
     if abs(len(a) - len(b)) > limit:
         return False
+    before: List[int] = []
     previous = list(range(len(b) + 1))
-    for i, ca in enumerate(a, 1):
+    previous_min = 0
+    for i in range(1, len(a) + 1):
         current = [i] + [0] * len(b)
         row_min = current[0]
-        for j, cb in enumerate(b, 1):
-            current[j] = min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + (ca != cb))
-            row_min = min(row_min, current[j])
-        if row_min > limit:
+        for j in range(1, len(b) + 1):
+            cost = 0 if a[i - 1] == b[j - 1] else 1
+            value = min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + cost)
+            if i > 1 and j > 1 and a[i - 1] == b[j - 2] and a[i - 2] == b[j - 1]:
+                value = min(value, before[j - 2] + 1)
+            current[j] = value
+            row_min = min(row_min, value)
+        if row_min > limit and previous_min > limit:
             return False
-        previous = current
+        before, previous, previous_min = previous, current, row_min
     return previous[-1] <= limit
 
 
@@ -310,12 +320,35 @@ def is_dont_know(answer: str) -> bool:
     return bool(_DONT_KNOW.search(flat)) and len(terms(flat)) <= 12
 
 
+# Single marker words, also accepted with one typo (the phrase patterns above need exact words).
+_CAUSAL_WORDS = ("because", "otherwise", "instead", "tradeoff", "reason", "avoid", "prevent", "faster", "slower",
+                 "simpler", "easier", "harder", "safer", "cheaper", "memory", "latency", "overhead", "complexity",
+                 "downside", "drawback", "benefit", "advantage", "disadvantage")
+_ADAPT_WORDS = ("would", "replace", "switch", "migrate", "rewrite", "refactor", "introduce")
+
+
+def _fuzzy_marker(text: str, markers: Sequence[str]) -> bool:
+    """A marker word written with one typo. Markers of 7+ letters accept any single edit; shorter ones
+    only a swap of two neighbouring letters ("woudl" is "would", but "world" is not)."""
+    words = sorted({w.lower() for w in re.findall(r"[A-Za-z]+", text or "") if len(w) >= 5})
+    for word in words:
+        for marker in markers:
+            if word == marker:
+                return True
+            if len(marker) >= 7:
+                if abs(len(word) - len(marker)) <= 1 and within_distance(word, marker, 1):
+                    return True
+            elif len(word) == len(marker) and sorted(word) == sorted(marker) and within_distance(word, marker, 1):
+                return True
+    return False
+
+
 def has_causal(answer: str) -> bool:
-    return bool(_CAUSAL.search(answer or ""))
+    return bool(_CAUSAL.search(answer or "")) or _fuzzy_marker(answer, _CAUSAL_WORDS)
 
 
 def has_adaptation(answer: str) -> bool:
-    return bool(_ADAPT.search(answer or ""))
+    return bool(_ADAPT.search(answer or "")) or _fuzzy_marker(answer, _ADAPT_WORDS)
 
 
 def find_admissions(answer: str) -> List[str]:

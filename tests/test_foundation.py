@@ -52,6 +52,13 @@ def test_dont_know_detection():
     assert not textutil.is_dont_know("")
 
 
+def test_markers_tolerate_swapped_letters_but_not_other_words():
+    assert textutil.within_distance("becuase", "because", 1)
+    assert textutil.has_causal("i did it becuase it was simpl")
+    assert textutil.has_adaptation("i woudl add an index")
+    assert not textutil.has_adaptation("riverSpeed in world.js uses the distance")
+
+
 def test_detectors():
     assert textutil.has_causal("I kept it as integer paise because floats lose money")
     assert textutil.has_adaptation("I would add an index on the event time column")
