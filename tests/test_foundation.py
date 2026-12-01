@@ -33,6 +33,12 @@ def test_fuzzy_tolerates_typos_but_not_numbers():
     assert textutil.fuzzy_member("610001", pool) is None
 
 
+def test_lower_case_compound_identifiers_still_match_their_parts():
+    pool = textutil.term_set("dictreader has no fieldnames when the file is empty")
+    assert textutil.group_present(["reader", "field"], pool)
+    assert not textutil.group_present(["read"], textutil.term_set("thread pool"))  # too short to count
+
+
 def test_group_present_accepts_joined_words():
     pool = textutil.term_set("I used a hashmap and a linked list")
     assert textutil.group_present(["hash", "map"], pool)

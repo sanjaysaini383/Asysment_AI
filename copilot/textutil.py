@@ -241,11 +241,20 @@ def fuzzy_member(term: str, pool: Set[str]) -> Optional[str]:
     return None
 
 
+def compound_member(term: str, pool: Set[str]) -> bool:
+    """`term` (5+ letters) starts or ends a longer word of the pool: identifiers typed in lower case
+    ("dictreader", "fieldnames") still contain their parts ("reader", "field")."""
+    if len(term) < 5 or not term.isalpha():
+        return False
+    return any(len(word) >= len(term) + 3 and (word.startswith(term) or word.endswith(term)) for word in pool)
+
+
 def group_present(group: Sequence[str], pool: Set[str]) -> bool:
-    """All terms of the AND-group are in the pool (fuzzy), or the group written as one word is."""
+    """All terms of the AND-group are in the pool (fuzzy, or as part of a lower-case compound), or the group
+    written as one word is."""
     if not group:
         return False
-    if all(fuzzy_member(term, pool) is not None for term in group):
+    if all(fuzzy_member(term, pool) is not None or compound_member(term, pool) for term in group):
         return True
     if len(group) > 1:
         joined = "".join(group)
