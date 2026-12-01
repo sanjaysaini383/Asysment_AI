@@ -74,7 +74,7 @@ shown() {
 CLASS_SPEC=""
 CANDIDATES_SET=0
 CAND_REQUESTS=()        # the candidates asked for with --candidate and --candidates, in order
-CAND_SPLIT=()           # 1 when the request is one word of a --candidates value of several words
+CAND_SPLIT=()           # 1 when the request may be part of a path that --candidates cut at a space
 MODES="copilot ai_only"
 OUT=""
 SKIP_RANK=0
@@ -102,9 +102,9 @@ request_candidates() {
       ;;
   esac
   read -r -d '' -a words <<< "$1"     # -d '': the whole value, not only its first line
-  if [ ${#words[@]} -gt 1 ]; then
-    split=1
-  fi
+  case "$1" in
+    */*) if [ ${#words[@]} -gt 1 ]; then split=1; fi ;;    # paths, so one may have been cut
+  esac
   for word in ${words[@]+"${words[@]}"}; do
     request_candidate "$word" "$split"
   done
@@ -207,7 +207,7 @@ add_candidate() {
   CAND_SAMPLE+=("$3")
 }
 
-# resolve_candidate TOKEN SPLIT: SPLIT is 1 when TOKEN is one word of a longer --candidates value.
+# resolve_candidate TOKEN SPLIT: SPLIT is 1 when TOKEN may be part of a path cut at a space.
 resolve_candidate() {
   local token="$1" split="${2:-0}" dir="" sample=0 hint=""
   case "$token" in

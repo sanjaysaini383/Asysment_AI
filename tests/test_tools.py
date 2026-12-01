@@ -233,6 +233,9 @@ def test_run_all_keeps_candidate_paths_with_spaces_whole(tmp_path):
     split = run_all(*common, "--candidates", "%s %s" % (spaced, spaced))
     assert split.returncode == 3 and "no candidate folder named" in split.stderr
     assert "give a folder whose path has spaces with --candidate DIR" in split.stderr
+    typo = run_all(*common, "--candidates", "candidate_01 no_such_id")          # no path: no hint
+    assert typo.returncode == 3 and "no candidate folder named no_such_id" in typo.stderr
+    assert "--candidate DIR" not in typo.stderr
 
     lines = run_all(*common, "--candidates", "candidate_01\ncandidate_01")     # every line is read
     assert lines.returncode == 3 and "candidate candidate_01 is listed twice" in lines.stderr
