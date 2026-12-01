@@ -1,0 +1,2 @@
+# The system uses the Python standard library only (Python 3.9 or newer) and git.
+# No packages and no models are needed at runtime.

@@ -1,0 +1,11 @@
+.git
+.venv
+.claude
+runs
+starter-kit
+test_candidates
+tests
+tools
+doc
+**/__pycache__
+*.pyc

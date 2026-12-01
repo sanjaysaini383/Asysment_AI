@@ -1,0 +1,2 @@
+# Development and tests only (not needed to run the system).
+pytest==8.3.4
