@@ -645,6 +645,18 @@ def test_node_candidates_need_nothing_that_is_not_in_the_repository(clones):
                 assert step.split()[0] == "node", (cid, command, step)
 
 
+def test_every_package_json_in_every_commit_parses():
+    """npm refuses a package.json that is not strict JSON, and the generators assemble them from parts."""
+    seen = 0
+    for cid in IDS:
+        for repo in make_candidate.load_spec(cid).repos:
+            for index, tree in enumerate(make_candidate.trees(repo.commits), 1):
+                for path in sorted(p for p in tree if p.rsplit("/", 1)[-1] == "package.json"):
+                    json.loads(tree[path])
+                    seen += 1
+    assert seen >= 9      # at least every commit of syn_08
+
+
 def test_npm_banners_match_the_package_json(clones):
     for cid, result in node_builds():
         package = json.loads(main_files(clones(cid, result["repo"]))["package.json"])
