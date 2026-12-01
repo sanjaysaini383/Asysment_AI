@@ -15,8 +15,10 @@ def test_split_identifier_styles():
 
 
 def test_plural_acronyms_stay_one_word():
-    assert textutil.split_identifier("APIs") == ["apis"]
-    assert "api" in textutil.terms("Built REST APIs and parsed URLs")
+    assert textutil.split_identifier("APIs") == ["api"]
+    found = textutil.terms("Built REST APIs and parsed URLs")
+    assert "api" in found and "url" in found
+    assert textutil.split_identifier("MAX_RETRIES") == ["max", "retries"]
 
 
 def test_terms_agree_across_inflections_and_styles():

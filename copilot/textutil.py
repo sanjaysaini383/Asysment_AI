@@ -119,7 +119,10 @@ def split_identifier(name: str) -> List[str]:
     parts: List[str] = []
     for chunk in _CHUNK_SPLIT.split(name):
         if chunk:
-            parts.extend(piece.lower() for piece in _CAMEL.findall(chunk))
+            for piece in _CAMEL.findall(chunk):
+                if len(piece) > 2 and piece[-1] == "s" and piece[:-1].isupper():
+                    piece = piece[:-1]  # plural acronym: "APIs" -> "API"
+                parts.append(piece.lower())
     return parts
 
 
