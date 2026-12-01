@@ -1,0 +1,21 @@
+Riya Sen
+Kolkata, West Bengal | riya.sen@mailbox.example | https://gitforge.example/riya-sen
+
+EDUCATION
+B.Tech in Information Technology, Hooghly Riverside Institute of Technology, Kolkata
+2024 - 2028 (expected) | CGPA 8.4 / 10 after four semesters
+
+SKILLS
+Languages: TypeScript, JavaScript, Python
+Tools: Node.js, npm, Git, VS Code
+Interests: developer tools, documentation
+
+PROJECTS
+md-toc - table of contents generator for Markdown (TypeScript) | Jul 2026 - Aug 2026
+https://gitforge.example/riya-sen/md-toc
+- Wrote a command-line tool in TypeScript that adds a table of contents to a Markdown file between two marker comments.
+- Headings inside fenced code blocks are skipped, and repeated headings get anchors with -1 and -2 suffixes so that every link is unique.
+- Wrote 14 tests with the Node.js test runner; running the tool twice on a file changes nothing.
+
+ACTIVITIES
+- Maintains the documentation pages of the college coding club website (2025 - present).

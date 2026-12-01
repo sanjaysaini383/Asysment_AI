@@ -1,0 +1,29 @@
+test_bad_content_length_is_400 (test_api.ApiTest.test_bad_content_length_is_400) ... ok
+test_broken_json_is_400 (test_api.ApiTest.test_broken_json_is_400) ... ok
+test_full_flow (test_api.ApiTest.test_full_flow) ... ok
+test_menu_round_trip (test_api.ApiTest.test_menu_round_trip) ... ok
+test_unknown_subscription_is_404 (test_api.ApiTest.test_unknown_subscription_is_404) ... ok
+test_validation_error_is_a_400_json_reply (test_api.ApiTest.test_validation_error_is_a_400_json_reply) ... ok
+test_wrong_method_is_405 (test_api.ApiTest.test_wrong_method_is_405) ... ok
+test_customer_round_trip (test_db.DbTest.test_customer_round_trip) ... ok
+test_foreign_keys_are_enforced (test_db.DbTest.test_foreign_keys_are_enforced) ... ok
+test_menu_is_replaced_for_the_week (test_db.DbTest.test_menu_is_replaced_for_the_week) ... ok
+test_pause_moves_the_end_date (test_db.DbTest.test_pause_moves_the_end_date) ... ok
+test_same_phone_twice_is_a_conflict (test_db.DbTest.test_same_phone_twice_is_a_conflict) ... ok
+test_subscription_end_date (test_db.DbTest.test_subscription_end_date) ... ok
+test_parameters_are_extracted (test_routes.RouterTest.test_parameters_are_extracted) ... ok
+test_trailing_slash_is_accepted (test_routes.RouterTest.test_trailing_slash_is_accepted) ... ok
+test_unknown_path_is_404 (test_routes.RouterTest.test_unknown_path_is_404) ... ok
+test_wrong_method_is_405 (test_routes.RouterTest.test_wrong_method_is_405) ... ok
+test_bad_phone_is_refused (test_validate.ValidateTest.test_bad_phone_is_refused) ... ok
+test_body_must_be_an_object (test_validate.ValidateTest.test_body_must_be_an_object) ... ok
+test_customer_is_cleaned (test_validate.ValidateTest.test_customer_is_cleaned) ... ok
+test_menu_needs_six_days (test_validate.ValidateTest.test_menu_needs_six_days) ... ok
+test_pause_must_not_end_before_it_starts (test_validate.ValidateTest.test_pause_must_not_end_before_it_starts) ... ok
+test_subscription_days_are_limited (test_validate.ValidateTest.test_subscription_days_are_limited) ... ok
+test_week_must_be_a_monday (test_validate.ValidateTest.test_week_must_be_a_monday) ... ok
+
+----------------------------------------------------------------------
+Ran 24 tests in 0.186s
+
+OK

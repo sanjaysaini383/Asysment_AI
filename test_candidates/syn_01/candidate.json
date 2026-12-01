@@ -1,0 +1,28 @@
+{
+  "id": "syn_01",
+  "resume": {
+    "pdf": "resume.pdf",
+    "text": "resume.txt"
+  },
+  "job_description": "job_description.md",
+  "repos": [
+    {
+      "name": "booknook",
+      "url": "https://gitforge.example/kavya-r/booknook",
+      "bundle": "repos/booknook.bundle"
+    }
+  ],
+  "build_results": [
+    {
+      "repo": "booknook",
+      "status": "success",
+      "environment": "Docker image python:3.12.7-slim-bookworm",
+      "build_command": "python -m compileall booknook tests demo.py",
+      "build_exit_code": 0,
+      "build_log": "build_results/booknook/build.log",
+      "run_command": "python -m unittest discover -s tests -t . -v && python demo.py",
+      "run_exit_code": 0,
+      "run_output": "build_results/booknook/run_output.txt"
+    }
+  ]
+}

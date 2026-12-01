@@ -1,0 +1,24 @@
+Kavya Raman
+Coimbatore, Tamil Nadu | kavya.raman@mailbox.example | https://gitforge.example/kavya-r
+
+EDUCATION
+B.E. in Computer Science and Engineering, Noyyal Valley Institute of Technology, Coimbatore
+2024 - 2028 (expected) | CGPA 8.6 / 10 after four semesters
+Class XII (State Board), Siruvani Matriculation Higher Secondary School, Coimbatore | 2024 | 94%
+
+SKILLS
+Languages: Python, C, SQL (basics)
+Python: argparse, unittest, csv, json, dataclasses
+Tools: Git, Linux command line, VS Code
+
+PROJECTS
+Booknook - command-line reading tracker (Jan 2026 - Feb 2026)
+https://gitforge.example/kavya-r/booknook
+- Wrote a Python command-line tool that tracks books, pages read and finished dates, using only the standard library (argparse, csv, json).
+- Stored every change as one JSON object per line in an append-only file, replacing an earlier version that rewrote one JSON list on every save.
+- Added a CSV import and a stats command that shows pages read per month and the average number of days taken to finish a book.
+- Wrote 32 unit tests with unittest, including one for a crash on empty CSV files that I found and fixed.
+
+ACTIVITIES
+- Member of the college reading club; keeps its shared book list up to date (2025 - present).
+- Volunteer tutor for the first-year Python lab, Aug 2025 - Nov 2025.

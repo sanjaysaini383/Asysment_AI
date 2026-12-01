@@ -1,0 +1,24 @@
+Ishaan Mehra
+Jaipur, Rajasthan | ishaan.mehra@mailbox.example | https://gitforge.example/ishaan-mehra
+
+EDUCATION
+B.Tech in Information Technology, Aravalli Ridge Institute of Technology, Jaipur
+2023 - 2027 (expected) | CGPA 7.4 / 10 up to semester 6
+Class XII (CBSE), Nahargarh Public School, Jaipur | 2023 | 85%
+
+SKILLS
+Languages: JavaScript, HTML, CSS, Python
+Web: Node.js, REST APIs, DOM, fetch, responsive design
+Tools: Git, npm, VS Code, Postman
+
+PROJECTS
+Habit Grid - habit tracker web app (Jan 2026 - Apr 2026)
+https://gitforge.example/ishaan-mehra/habit-grid
+- Designed and built a habit tracking web app over four months, with a Node.js REST API and a plain JavaScript front end, without any framework.
+- Wrote 40 unit tests with the Node.js test runner for streaks, check-ins and input validation.
+- Streaks are worked out from the list of check-in dates, so a missed day ends the current streak while the longest streak is kept.
+- Saves go to a temporary file that is then renamed over the data file, so a crash cannot leave a half-written file.
+
+ACHIEVEMENTS
+- Runner-up, web development track, college tech fest Codestorm, February 2026.
+- Core member of the college web development club, 2025 - 2026.

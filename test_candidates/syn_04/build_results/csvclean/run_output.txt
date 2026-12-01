@@ -1,0 +1,13 @@
+roll,name,email,joined,city
+23CS1001,Aditi Rao,aditi@college.example,2026-04-03,Kochi
+23CS1002,Benoy Thomas,benoy@college.example,2026-04-05,
+23CS1003,Chitra Nair,,2026-04-05,Thrissur
+23CS1004,Dev Krishnan,dev@college.example,2026-04-07,Kollam
+23CS1005,Esha Varghese,esha@college.example,31/02/2026,
+23CS1006,Farah Ali,farah@college.example,8 Apri 2026,Kozhikode
+rows read:          7
+rows written:       6
+duplicates removed: 1
+unreadable dates:   2
+  joined: '31/02/2026'
+  joined: '8 Apri 2026'

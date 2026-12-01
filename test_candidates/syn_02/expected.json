@@ -1,0 +1,171 @@
+{
+  "id": "syn_02",
+  "summary": "Bulk import: the whole Node.js project arrived in one commit, while the resume claims four months of work and 40 tests (the run output shows 12).",
+  "persona": "Fluent but generic: cannot say why the store renames a temporary file, how the streak loop treats today and yesterday, or what happened between the two commits; insists the 40 tests exist.",
+  "authorship": "Not Author",
+  "verdict_without_interview": "Inconclusive",
+  "jd_vague": false,
+  "jd": {
+    "title": "Full-Stack Developer Intern - Tamberlake Software",
+    "must": 4,
+    "nice": 2
+  },
+  "projects": [
+    {
+      "name": "Habit Grid",
+      "repo": "habit-grid",
+      "url": "https://gitforge.example/ishaan-mehra/habit-grid",
+      "dates_text": "Jan 2026 - Apr 2026",
+      "bullets": 4,
+      "verdict": "Not Author"
+    }
+  ],
+  "repos": {
+    "habit-grid": {
+      "language": "javascript",
+      "build": "success",
+      "run_exit_code": 0,
+      "tests_total": 12,
+      "tests_failed": 0,
+      "bulk_import": true,
+      "team": false,
+      "suspicious": false,
+      "timeline": "inconsistent",
+      "candidate_author": "Ishaan Mehra",
+      "candidate_email": "ishaan-mehra@users.noreply.gitforge.example",
+      "candidate_handle": "ishaan-mehra",
+      "negatives": [
+        "bulk_import",
+        "timeline_mismatch"
+      ],
+      "bulk_commit": "initial commit",
+      "bulk_commit_files": 24,
+      "claimed_tests": 40,
+      "claimed_months": 4,
+      "constants": {
+        "GRID_DAYS": "28",
+        "MAX_NAME": "40",
+        "MAX_BODY_BYTES": "16 * 1024"
+      },
+      "third_party_dependencies": [],
+      "missing_files": []
+    }
+  },
+  "claims": [
+    {
+      "project": "Habit Grid",
+      "repo": "habit-grid",
+      "bullet_contains": "over four months",
+      "status": "contradicted",
+      "accept": [
+        "contradicted",
+        "unverifiable"
+      ],
+      "why": "Everything arrived in one commit on 2026-04-26; the history spans 2 days of the claimed Jan-Apr period."
+    },
+    {
+      "project": "Habit Grid",
+      "repo": "habit-grid",
+      "bullet_contains": "Wrote 40 unit tests",
+      "status": "contradicted",
+      "accept": [
+        "contradicted"
+      ],
+      "why": "The run output reports '# tests 12'; 12 of 40 is far below the claim."
+    },
+    {
+      "project": "Habit Grid",
+      "repo": "habit-grid",
+      "bullet_contains": "a missed day ends the current streak",
+      "status": "verified",
+      "accept": [
+        "verified",
+        "unverifiable"
+      ],
+      "why": "src/streaks.js currentStreak and longestStreak, with tests."
+    },
+    {
+      "project": "Habit Grid",
+      "repo": "habit-grid",
+      "bullet_contains": "renamed over the data file",
+      "status": "verified",
+      "accept": [
+        "verified",
+        "unverifiable"
+      ],
+      "why": "src/store.js save() writes a .tmp file and renames it."
+    }
+  ],
+  "notes": "The code is real and works, so true technical claims stay verified; only the history and the test count contradict the resume. Not Author needs the interview: the static negatives (bulk import, timeline) both come from the history and are not independent.",
+  "measured": {
+    "habit-grid": {
+      "tip": "948bcac617cfa08f0e2fba7f4ccd3d3dde8b537c",
+      "n_commits": 2,
+      "n_authors": 1,
+      "authors": [
+        {
+          "name": "Ishaan Mehra",
+          "email": "ishaan-mehra@users.noreply.gitforge.example",
+          "commits": 2,
+          "insertions": 836,
+          "line_share": 1.0
+        }
+      ],
+      "candidate_line_share": 1.0,
+      "first_date": "2026-04-26",
+      "last_date": "2026-04-27",
+      "span_days": 1,
+      "active_days": 2,
+      "largest_commit_share": 0.9868,
+      "first_commit_share": 0.9868,
+      "files_on_main": [
+        ".gitignore",
+        "LICENSE",
+        "README.md",
+        "data/seed.json",
+        "package.json",
+        "public/api.js",
+        "public/app.js",
+        "public/index.html",
+        "public/render.js",
+        "public/style.css",
+        "scripts/check.js",
+        "scripts/smoke.js",
+        "server.js",
+        "src/app.js",
+        "src/dates.js",
+        "src/habits.js",
+        "src/http-utils.js",
+        "src/router.js",
+        "src/store.js",
+        "src/streaks.js",
+        "src/validate.js",
+        "test/habits.test.js",
+        "test/streaks.test.js",
+        "test/validate.test.js"
+      ],
+      "commits": [
+        {
+          "sha": "1b6fe5434f45652695c58659705fa4870f91795c",
+          "date": "2026-04-26",
+          "author": "Ishaan Mehra",
+          "email": "ishaan-mehra@users.noreply.gitforge.example",
+          "subject": "initial commit",
+          "insertions": 825,
+          "deletions": 0,
+          "files": 24
+        },
+        {
+          "sha": "948bcac617cfa08f0e2fba7f4ccd3d3dde8b537c",
+          "date": "2026-04-27",
+          "author": "Ishaan Mehra",
+          "email": "ishaan-mehra@users.noreply.gitforge.example",
+          "subject": "Update README",
+          "insertions": 11,
+          "deletions": 0,
+          "files": 1
+        }
+      ]
+    }
+  }
+}

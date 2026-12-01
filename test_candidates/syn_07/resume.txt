@@ -1,0 +1,25 @@
+Pema Lhamo
+Gangtok, Sikkim | pema.lhamo@mailbox.example | https://gitforge.example/pema-lhamo
+
+EDUCATION
+B.Tech in Computer Science and Engineering, Rumtek Institute of Technology, Gangtok
+2023 - 2027 (expected) | CGPA 8.5 / 10 after six semesters
+
+SKILLS
+Languages: Go, Python, C
+Tools: Git, Linux command line, make, VS Code
+Topics: algorithms, data structures, testing
+
+PROJECTS
+Sudoku Solver - command-line sudoku solver in Go (Mar 2026 - Apr 2026)
+https://gitforge.example/pema-lhamo/sudoku-go
+- Wrote a sudoku solver in Go that combines constraint propagation with backtracking on the cell that has the fewest candidates.
+- Kept the digits used in every row, column and box as 9-bit masks, so the candidates of a cell are one bit operation away.
+- Wrote table-driven tests with the standard testing package for parsing, validation and solving.
+
+Canteen Queue Survey - data analysis project (Oct 2025)
+- Analysed 240 survey responses about canteen waiting times with Python and pandas.
+- Showed that waiting times double during the 1 pm rush and proposed a token system to the canteen committee.
+
+ACHIEVEMENTS
+- Second place, state-level inter-college coding contest, 2025.

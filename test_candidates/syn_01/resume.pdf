@@ -1,0 +1,120 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+6 0 obj
+<< /Length 2201 >>
+stream
+BT
+/F2 11 Tf
+1 0 0 1 54 782 Tm
+(Kavya Raman) Tj
+/F1 10 Tf
+1 0 0 1 54 769.5 Tm
+(Coimbatore, Tamil Nadu | kavya.raman@mailbox.example | https://gitforge.example/kavya-r) Tj
+/F2 11 Tf
+1 0 0 1 54 744.5 Tm
+(EDUCATION) Tj
+/F1 10 Tf
+1 0 0 1 54 732 Tm
+(B.E. in Computer Science and Engineering, Noyyal Valley Institute of Technology, Coimbatore) Tj
+/F1 10 Tf
+1 0 0 1 54 719.5 Tm
+(2024 - 2028 \(expected\) | CGPA 8.6 / 10 after four semesters) Tj
+/F1 10 Tf
+1 0 0 1 54 707 Tm
+(Class XII \(State Board\), Siruvani Matriculation Higher Secondary School, Coimbatore | 2024) Tj
+/F1 10 Tf
+1 0 0 1 54 694.5 Tm
+(| 94%) Tj
+/F2 11 Tf
+1 0 0 1 54 669.5 Tm
+(SKILLS) Tj
+/F1 10 Tf
+1 0 0 1 54 657 Tm
+(Languages: Python, C, SQL \(basics\)) Tj
+/F1 10 Tf
+1 0 0 1 54 644.5 Tm
+(Python: argparse, unittest, csv, json, dataclasses) Tj
+/F1 10 Tf
+1 0 0 1 54 632 Tm
+(Tools: Git, Linux command line, VS Code) Tj
+/F2 11 Tf
+1 0 0 1 54 607 Tm
+(PROJECTS) Tj
+/F1 10 Tf
+1 0 0 1 54 594.5 Tm
+(Booknook - command-line reading tracker \(Jan 2026 - Feb 2026\)) Tj
+/F1 10 Tf
+1 0 0 1 54 582 Tm
+(https://gitforge.example/kavya-r/booknook) Tj
+/F1 10 Tf
+1 0 0 1 54 569.5 Tm
+(- Wrote a Python command-line tool that tracks books, pages read and finished dates, using) Tj
+/F1 10 Tf
+1 0 0 1 54 557 Tm
+(only the standard library \(argparse, csv, json\).) Tj
+/F1 10 Tf
+1 0 0 1 54 544.5 Tm
+(- Stored every change as one JSON object per line in an append-only file, replacing an) Tj
+/F1 10 Tf
+1 0 0 1 54 532 Tm
+(earlier version that rewrote one JSON list on every save.) Tj
+/F1 10 Tf
+1 0 0 1 54 519.5 Tm
+(- Added a CSV import and a stats command that shows pages read per month and the average) Tj
+/F1 10 Tf
+1 0 0 1 54 507 Tm
+(number of days taken to finish a book.) Tj
+/F1 10 Tf
+1 0 0 1 54 494.5 Tm
+(- Wrote 32 unit tests with unittest, including one for a crash on empty CSV files that I) Tj
+/F1 10 Tf
+1 0 0 1 54 482 Tm
+(found and fixed.) Tj
+/F2 11 Tf
+1 0 0 1 54 457 Tm
+(ACTIVITIES) Tj
+/F1 10 Tf
+1 0 0 1 54 444.5 Tm
+(- Member of the college reading club; keeps its shared book list up to date \(2025 -) Tj
+/F1 10 Tf
+1 0 0 1 54 432 Tm
+(present\).) Tj
+/F1 10 Tf
+1 0 0 1 54 419.5 Tm
+(- Volunteer tutor for the first-year Python lab, Aug 2025 - Nov 2025.) Tj
+ET
+endstream
+endobj
+7 0 obj
+<< /Title (Resume) /Producer (tools/make_candidate.py) >>
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000121 00000 n 
+0000000257 00000 n 
+0000000354 00000 n 
+0000000456 00000 n 
+0000002708 00000 n 
+trailer
+<< /Size 8 /Root 1 0 R /Info 7 0 R >>
+startxref
+2781
+%%EOF

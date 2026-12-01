@@ -1,0 +1,114 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+6 0 obj
+<< /Length 2002 >>
+stream
+BT
+/F2 11 Tf
+1 0 0 1 54 782 Tm
+(Pema Lhamo) Tj
+/F1 10 Tf
+1 0 0 1 54 769.5 Tm
+(Gangtok, Sikkim | pema.lhamo@mailbox.example | https://gitforge.example/pema-lhamo) Tj
+/F2 11 Tf
+1 0 0 1 54 744.5 Tm
+(EDUCATION) Tj
+/F1 10 Tf
+1 0 0 1 54 732 Tm
+(B.Tech in Computer Science and Engineering, Rumtek Institute of Technology, Gangtok) Tj
+/F1 10 Tf
+1 0 0 1 54 719.5 Tm
+(2023 - 2027 \(expected\) | CGPA 8.5 / 10 after six semesters) Tj
+/F2 11 Tf
+1 0 0 1 54 694.5 Tm
+(SKILLS) Tj
+/F1 10 Tf
+1 0 0 1 54 682 Tm
+(Languages: Go, Python, C) Tj
+/F1 10 Tf
+1 0 0 1 54 669.5 Tm
+(Tools: Git, Linux command line, make, VS Code) Tj
+/F1 10 Tf
+1 0 0 1 54 657 Tm
+(Topics: algorithms, data structures, testing) Tj
+/F2 11 Tf
+1 0 0 1 54 632 Tm
+(PROJECTS) Tj
+/F1 10 Tf
+1 0 0 1 54 619.5 Tm
+(Sudoku Solver - command-line sudoku solver in Go \(Mar 2026 - Apr 2026\)) Tj
+/F1 10 Tf
+1 0 0 1 54 607 Tm
+(https://gitforge.example/pema-lhamo/sudoku-go) Tj
+/F1 10 Tf
+1 0 0 1 54 594.5 Tm
+(- Wrote a sudoku solver in Go that combines constraint propagation with backtracking on the) Tj
+/F1 10 Tf
+1 0 0 1 54 582 Tm
+(cell that has the fewest candidates.) Tj
+/F1 10 Tf
+1 0 0 1 54 569.5 Tm
+(- Kept the digits used in every row, column and box as 9-bit masks, so the candidates of a) Tj
+/F1 10 Tf
+1 0 0 1 54 557 Tm
+(cell are one bit operation away.) Tj
+/F1 10 Tf
+1 0 0 1 54 544.5 Tm
+(- Wrote table-driven tests with the standard testing package for parsing, validation and) Tj
+/F1 10 Tf
+1 0 0 1 54 532 Tm
+(solving.) Tj
+/F1 10 Tf
+1 0 0 1 54 507 Tm
+(Canteen Queue Survey - data analysis project \(Oct 2025\)) Tj
+/F1 10 Tf
+1 0 0 1 54 494.5 Tm
+(- Analysed 240 survey responses about canteen waiting times with Python and pandas.) Tj
+/F1 10 Tf
+1 0 0 1 54 482 Tm
+(- Showed that waiting times double during the 1 pm rush and proposed a token system to the) Tj
+/F1 10 Tf
+1 0 0 1 54 469.5 Tm
+(canteen committee.) Tj
+/F2 11 Tf
+1 0 0 1 54 444.5 Tm
+(ACHIEVEMENTS) Tj
+/F1 10 Tf
+1 0 0 1 54 432 Tm
+(- Second place, state-level inter-college coding contest, 2025.) Tj
+ET
+endstream
+endobj
+7 0 obj
+<< /Title (Resume) /Producer (tools/make_candidate.py) >>
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000121 00000 n 
+0000000257 00000 n 
+0000000354 00000 n 
+0000000456 00000 n 
+0000002509 00000 n 
+trailer
+<< /Size 8 /Root 1 0 R /Info 7 0 R >>
+startxref
+2582
+%%EOF

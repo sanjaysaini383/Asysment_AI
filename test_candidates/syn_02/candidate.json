@@ -1,0 +1,28 @@
+{
+  "id": "syn_02",
+  "resume": {
+    "pdf": "resume.pdf",
+    "text": "resume.txt"
+  },
+  "job_description": "job_description.md",
+  "repos": [
+    {
+      "name": "habit-grid",
+      "url": "https://gitforge.example/ishaan-mehra/habit-grid",
+      "bundle": "repos/habit-grid.bundle"
+    }
+  ],
+  "build_results": [
+    {
+      "repo": "habit-grid",
+      "status": "success",
+      "environment": "Docker image node:22.12.0-bookworm-slim",
+      "build_command": "npm run check",
+      "build_exit_code": 0,
+      "build_log": "build_results/habit-grid/build.log",
+      "run_command": "npm test",
+      "run_exit_code": 0,
+      "run_output": "build_results/habit-grid/run_output.txt"
+    }
+  ]
+}

@@ -1,0 +1,367 @@
+{
+  "id": "syn_03",
+  "summary": "Team project of three students; the candidate wrote the member module (about 15% of the inserted lines) but claims she built the entire backend by herself.",
+  "persona": "Explains the member validation (roll number and e-mail patterns) and the CSV import she wrote; gives vague or wrong answers about the loans, fines, HTTP layer and test runner written by her teammates, and keeps saying she built everything.",
+  "authorship": "Inconclusive",
+  "verdict_without_interview": "Inconclusive",
+  "jd_vague": false,
+  "jd": {
+    "title": "Backend Engineer Intern (Java)",
+    "must": 4,
+    "nice": 2
+  },
+  "projects": [
+    {
+      "name": "Library Desk",
+      "repo": "library-desk",
+      "url": "https://gitforge.example/ananya-k/library-desk",
+      "dates_text": "Feb 2026 - Mar 2026",
+      "bullets": 3,
+      "verdict": "Inconclusive"
+    }
+  ],
+  "repos": {
+    "library-desk": {
+      "language": "java",
+      "build": "success",
+      "run_exit_code": 0,
+      "tests_total": 26,
+      "tests_failed": 0,
+      "bulk_import": false,
+      "team": true,
+      "suspicious": false,
+      "timeline": "consistent",
+      "candidate_author": "Ananya Kulkarni",
+      "candidate_email": "ananya-k@users.noreply.gitforge.example",
+      "candidate_handle": "ananya-k",
+      "candidate_line_share_range": [
+        0.1,
+        0.2
+      ],
+      "candidate_files": [
+        "src/librarydesk/Member.java",
+        "src/librarydesk/MemberCsv.java",
+        "src/librarydesk/MemberService.java",
+        "test/librarydesk/MemberServiceTest.java"
+      ],
+      "other_authors": [
+        "Rohan Deshpande",
+        "Meera Iyer"
+      ],
+      "negatives": [
+        "team_overclaim"
+      ],
+      "fix_commit": "Fix fine for books returned on the due date",
+      "fix_commit_author": "Meera Iyer",
+      "constants": {
+        "LOAN_DAYS": "14",
+        "MAX_ACTIVE_LOANS": "3",
+        "RUPEES_PER_DAY": "2",
+        "MAX_FINE": "100"
+      },
+      "third_party_dependencies": [],
+      "missing_files": []
+    }
+  },
+  "claims": [
+    {
+      "project": "Library Desk",
+      "repo": "library-desk",
+      "bullet_contains": "Built the entire backend by myself",
+      "status": "contradicted",
+      "accept": [
+        "contradicted"
+      ],
+      "why": "Three authors; the candidate wrote about 15% of the inserted lines (the catalog, API, loans, fines and test runner are teammates' commits)."
+    },
+    {
+      "project": "Library Desk",
+      "repo": "library-desk",
+      "bullet_contains": "member registration with roll number and e-mail validation",
+      "status": "verified",
+      "accept": [
+        "verified",
+        "unverifiable"
+      ],
+      "why": "MemberService.java (ROLL and EMAIL patterns) and MemberCsv.java, written by the candidate."
+    },
+    {
+      "project": "Library Desk",
+      "repo": "library-desk",
+      "bullet_contains": "Wrote 26 tests on a home-made test runner",
+      "status": "verified",
+      "accept": [
+        "verified"
+      ],
+      "why": "The run output ends with 'Tests: 26 run, 26 passed, 0 failed'."
+    }
+  ],
+  "notes": "Asymmetry check: the candidate is a real contributor, so Not Author would be a false accusation for her own part; the sole-authorship claim is still contradicted. The README even lists the team. History questions about the fine fix concern a teammate's commit.",
+  "measured": {
+    "library-desk": {
+      "tip": "0cfbabb0054d9152ee0ef8a01440a69d2bb28374",
+      "n_commits": 20,
+      "n_authors": 3,
+      "authors": [
+        {
+          "name": "Rohan Deshpande",
+          "email": "rohan.deshpande@mailbox.example",
+          "commits": 8,
+          "insertions": 532,
+          "line_share": 0.4981
+        },
+        {
+          "name": "Meera Iyer",
+          "email": "meera.iyer@mailbox.example",
+          "commits": 8,
+          "insertions": 367,
+          "line_share": 0.3436
+        },
+        {
+          "name": "Ananya Kulkarni",
+          "email": "ananya-k@users.noreply.gitforge.example",
+          "commits": 4,
+          "insertions": 169,
+          "line_share": 0.1582
+        }
+      ],
+      "candidate_line_share": 0.1582,
+      "first_date": "2026-02-02",
+      "last_date": "2026-03-15",
+      "span_days": 41,
+      "active_days": 20,
+      "largest_commit_share": 0.1798,
+      "first_commit_share": 0.044,
+      "files_on_main": [
+        ".gitignore",
+        "README.md",
+        "build.sh",
+        "docs/API.md",
+        "docs/DESIGN.md",
+        "scripts/demo.sh",
+        "src/librarydesk/Api.java",
+        "src/librarydesk/Book.java",
+        "src/librarydesk/Catalog.java",
+        "src/librarydesk/FinePolicy.java",
+        "src/librarydesk/Json.java",
+        "src/librarydesk/Loan.java",
+        "src/librarydesk/LoanService.java",
+        "src/librarydesk/Main.java",
+        "src/librarydesk/Member.java",
+        "src/librarydesk/MemberCsv.java",
+        "src/librarydesk/MemberService.java",
+        "src/librarydesk/OverdueReport.java",
+        "test/librarydesk/CatalogTest.java",
+        "test/librarydesk/Check.java",
+        "test/librarydesk/FinePolicyTest.java",
+        "test/librarydesk/JsonTest.java",
+        "test/librarydesk/LoanServiceTest.java",
+        "test/librarydesk/MemberServiceTest.java",
+        "test/librarydesk/OverdueReportTest.java",
+        "test/librarydesk/TestRunner.java"
+      ],
+      "commits": [
+        {
+          "sha": "2b7b5bcba49e2707225a0130027bbd62e5649d3f",
+          "date": "2026-02-02",
+          "author": "Rohan Deshpande",
+          "email": "rohan.deshpande@mailbox.example",
+          "subject": "Project skeleton with build script and README",
+          "insertions": 47,
+          "deletions": 0,
+          "files": 4
+        },
+        {
+          "sha": "7d13ea1792dcabb8a06aabbd2e5b57bd13d2b794",
+          "date": "2026-02-04",
+          "author": "Rohan Deshpande",
+          "email": "rohan.deshpande@mailbox.example",
+          "subject": "Add Book and Catalog with search by title",
+          "insertions": 117,
+          "deletions": 0,
+          "files": 2
+        },
+        {
+          "sha": "d8ec90105fb74197df53ae9b92239adb911cc0b6",
+          "date": "2026-02-05",
+          "author": "Meera Iyer",
+          "email": "meera.iyer@mailbox.example",
+          "subject": "Add a small test runner and assertions",
+          "insertions": 68,
+          "deletions": 0,
+          "files": 2
+        },
+        {
+          "sha": "637836cd288462e15920c80c346410d596cd5b68",
+          "date": "2026-02-07",
+          "author": "Rohan Deshpande",
+          "email": "rohan.deshpande@mailbox.example",
+          "subject": "Add tests for Catalog",
+          "insertions": 48,
+          "deletions": 0,
+          "files": 2
+        },
+        {
+          "sha": "5111e7479cce02a30bbb7ad943ae8d980a96982c",
+          "date": "2026-02-09",
+          "author": "Ananya Kulkarni",
+          "email": "ananya-k@users.noreply.gitforge.example",
+          "subject": "Add Member and MemberService",
+          "insertions": 60,
+          "deletions": 0,
+          "files": 2
+        },
+        {
+          "sha": "8867cbb135b340095442ee2e9e1d23a6f6ea9ac2",
+          "date": "2026-02-11",
+          "author": "Meera Iyer",
+          "email": "meera.iyer@mailbox.example",
+          "subject": "Add loans with a 14 day due date",
+          "insertions": 101,
+          "deletions": 0,
+          "files": 2
+        },
+        {
+          "sha": "db90889fcc4ce6a2d7dd6ba18ba64c471956fde4",
+          "date": "2026-02-14",
+          "author": "Meera Iyer",
+          "email": "meera.iyer@mailbox.example",
+          "subject": "Add fines for late returns",
+          "insertions": 27,
+          "deletions": 1,
+          "files": 2
+        },
+        {
+          "sha": "ce26510ac730c0f93c20ef6ff750b2623a68b380",
+          "date": "2026-02-17",
+          "author": "Rohan Deshpande",
+          "email": "rohan.deshpande@mailbox.example",
+          "subject": "Serve books, members and loans over HTTP",
+          "insertions": 192,
+          "deletions": 3,
+          "files": 3
+        },
+        {
+          "sha": "292a63265e92df104c040800c36f153145baf32c",
+          "date": "2026-02-19",
+          "author": "Meera Iyer",
+          "email": "meera.iyer@mailbox.example",
+          "subject": "Tests for loans and fines",
+          "insertions": 65,
+          "deletions": 0,
+          "files": 3
+        },
+        {
+          "sha": "a49db7db57d08e4875dd1e63bd2ee19dfbf89ffc",
+          "date": "2026-02-23",
+          "author": "Ananya Kulkarni",
+          "email": "ananya-k@users.noreply.gitforge.example",
+          "subject": "Validate roll numbers and e-mail addresses",
+          "insertions": 46,
+          "deletions": 2,
+          "files": 3
+        },
+        {
+          "sha": "78190991e46c9d0afeb80acc10678d0fa568f528",
+          "date": "2026-02-26",
+          "author": "Rohan Deshpande",
+          "email": "rohan.deshpande@mailbox.example",
+          "subject": "Add ?q= search to GET /books and write the design notes",
+          "insertions": 30,
+          "deletions": 1,
+          "files": 2
+        },
+        {
+          "sha": "1bc07833c1c976434afe1ea606d47a8c2f0ae01a",
+          "date": "2026-03-01",
+          "author": "Meera Iyer",
+          "email": "meera.iyer@mailbox.example",
+          "subject": "Limit active loans to three per member",
+          "insertions": 12,
+          "deletions": 0,
+          "files": 2
+        },
+        {
+          "sha": "796a6d423def3df8d63fc8f4c49ce6a0f009cb10",
+          "date": "2026-03-04",
+          "author": "Rohan Deshpande",
+          "email": "rohan.deshpande@mailbox.example",
+          "subject": "Add tests for the JSON helper",
+          "insertions": 18,
+          "deletions": 0,
+          "files": 2
+        },
+        {
+          "sha": "3fc7d678558e9fc6859a935ad573fe5b9bddf498",
+          "date": "2026-03-06",
+          "author": "Rohan Deshpande",
+          "email": "rohan.deshpande@mailbox.example",
+          "subject": "Document the API and add a curl walkthrough",
+          "insertions": 74,
+          "deletions": 0,
+          "files": 2
+        },
+        {
+          "sha": "1b3333299afc30402c7154baddab2f01aeb6bb07",
+          "date": "2026-03-07",
+          "author": "Ananya Kulkarni",
+          "email": "ananya-k@users.noreply.gitforge.example",
+          "subject": "Import members from a CSV file",
+          "insertions": 54,
+          "deletions": 0,
+          "files": 2
+        },
+        {
+          "sha": "cf3c60fe778caa1d82218a013b2acb4bb5d8fffc",
+          "date": "2026-03-09",
+          "author": "Meera Iyer",
+          "email": "meera.iyer@mailbox.example",
+          "subject": "Fix fine for books returned on the due date",
+          "insertions": 9,
+          "deletions": 1,
+          "files": 2
+        },
+        {
+          "sha": "da3ea16a5f7aff61d3316777f4c8935cee4157ba",
+          "date": "2026-03-11",
+          "author": "Meera Iyer",
+          "email": "meera.iyer@mailbox.example",
+          "subject": "Add the overdue report for the librarian",
+          "insertions": 79,
+          "deletions": 0,
+          "files": 4
+        },
+        {
+          "sha": "0bd105742da4bc8fcb357a336e3ba3de5d1f7814",
+          "date": "2026-03-12",
+          "author": "Rohan Deshpande",
+          "email": "rohan.deshpande@mailbox.example",
+          "subject": "Search books by author too",
+          "insertions": 6,
+          "deletions": 2,
+          "files": 2
+        },
+        {
+          "sha": "b28cdaff73dfd13ae28e74fb46de5f2e5731ca25",
+          "date": "2026-03-14",
+          "author": "Ananya Kulkarni",
+          "email": "ananya-k@users.noreply.gitforge.example",
+          "subject": "Document the member CSV format in the README",
+          "insertions": 9,
+          "deletions": 0,
+          "files": 1
+        },
+        {
+          "sha": "0cfbabb0054d9152ee0ef8a01440a69d2bb28374",
+          "date": "2026-03-15",
+          "author": "Meera Iyer",
+          "email": "meera.iyer@mailbox.example",
+          "subject": "Sort test methods so the runner output is stable",
+          "insertions": 6,
+          "deletions": 1,
+          "files": 1
+        }
+      ]
+    }
+  }
+}

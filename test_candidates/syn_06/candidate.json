@@ -1,0 +1,28 @@
+{
+  "id": "syn_06",
+  "resume": {
+    "pdf": "resume.pdf",
+    "text": "resume.txt"
+  },
+  "job_description": "job_description.md",
+  "repos": [
+    {
+      "name": "tiffin-api",
+      "url": "https://gitforge.example/farhan-q/tiffin-api",
+      "bundle": "repos/tiffin-api.bundle"
+    }
+  ],
+  "build_results": [
+    {
+      "repo": "tiffin-api",
+      "status": "success",
+      "environment": "Docker image python:3.12.7-slim-bookworm",
+      "build_command": "python -m unittest discover -s tests -v",
+      "build_exit_code": 0,
+      "build_log": "build_results/tiffin-api/build.log",
+      "run_command": "python scripts/demo.py",
+      "run_exit_code": 0,
+      "run_output": "build_results/tiffin-api/run_output.txt"
+    }
+  ]
+}

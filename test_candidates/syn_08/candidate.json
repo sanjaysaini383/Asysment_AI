@@ -1,0 +1,28 @@
+{
+  "id": "syn_08",
+  "resume": {
+    "pdf": "resume.pdf",
+    "text": "resume.txt"
+  },
+  "job_description": "job_description.md",
+  "repos": [
+    {
+      "name": "md-toc",
+      "url": "https://gitforge.example/riya-sen/md-toc",
+      "bundle": "repos/md-toc.bundle"
+    }
+  ],
+  "build_results": [
+    {
+      "repo": "md-toc",
+      "status": "success",
+      "environment": "Docker image node:22.12.0-bookworm-slim",
+      "build_command": "npm run build",
+      "build_exit_code": 0,
+      "build_log": "build_results/md-toc/build.log",
+      "run_command": "npm test && node dist/src/cli.js examples/sample.md",
+      "run_exit_code": 0,
+      "run_output": "build_results/md-toc/run_output.txt"
+    }
+  ]
+}

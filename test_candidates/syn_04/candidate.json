@@ -1,0 +1,28 @@
+{
+  "id": "syn_04",
+  "resume": {
+    "pdf": "resume.pdf",
+    "text": "resume.txt"
+  },
+  "job_description": "job_description.md",
+  "repos": [
+    {
+      "name": "csvclean",
+      "url": "https://gitforge.example/devika-menon/csvclean",
+      "bundle": "repos/csvclean.bundle"
+    }
+  ],
+  "build_results": [
+    {
+      "repo": "csvclean",
+      "status": "success",
+      "environment": "Docker image python:3.11.9-slim-bookworm",
+      "build_command": "python -m unittest discover -s tests -v",
+      "build_exit_code": 0,
+      "build_log": "build_results/csvclean/build.log",
+      "run_command": "python -m csvclean samples/students.csv --dates joined --dedupe roll --report",
+      "run_exit_code": 0,
+      "run_output": "build_results/csvclean/run_output.txt"
+    }
+  ]
+}

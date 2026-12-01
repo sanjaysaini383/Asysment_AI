@@ -1,0 +1,74 @@
+
+> habit-grid@1.0.0 test
+> node --test
+
+TAP version 13
+# Subtest: check-in keeps the dates in order
+ok 1 - check-in keeps the dates in order
+  ---
+  duration_ms: 0.334518
+  ...
+# Subtest: a second check-in on the same day is refused
+ok 2 - a second check-in on the same day is refused
+  ---
+  duration_ms: 2.222822
+  ...
+# Subtest: undo removes only that day
+ok 3 - undo removes only that day
+  ---
+  duration_ms: 0.750378
+  ...
+# Subtest: summary has both streaks and the 28 day rate
+ok 4 - summary has both streaks and the 28 day rate
+  ---
+  duration_ms: 3.953177
+  ...
+# Subtest: current streak counts back from today
+ok 5 - current streak counts back from today
+  ---
+  duration_ms: 0.517888
+  ...
+# Subtest: current streak may end yesterday
+ok 6 - current streak may end yesterday
+  ---
+  duration_ms: 3.535398
+  ...
+# Subtest: a missed day ends the current streak
+ok 7 - a missed day ends the current streak
+  ---
+  duration_ms: 0.186506
+  ...
+# Subtest: longest streak survives a break and crosses months
+ok 8 - longest streak survives a break and crosses months
+  ---
+  duration_ms: 1.531506
+  ...
+# Subtest: completion rate over a window of days
+ok 9 - completion rate over a window of days
+  ---
+  duration_ms: 0.252786
+  ...
+# Subtest: a habit needs a name
+ok 10 - a habit needs a name
+  ---
+  duration_ms: 0.829017
+  ...
+# Subtest: names are trimmed and the colour defaults to green
+ok 11 - names are trimmed and the colour defaults to green
+  ---
+  duration_ms: 3.846894
+  ...
+# Subtest: dates must be real days
+ok 12 - dates must be real days
+  ---
+  duration_ms: 3.564664
+  ...
+1..12
+# tests 12
+# suites 0
+# pass 12
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 143.577295

@@ -1,0 +1,24 @@
+Farhan Qureshi
+Lucknow, Uttar Pradesh | farhan.qureshi@mailbox.example | https://gitforge.example/farhan-q
+
+EDUCATION
+B.Tech in Computer Science and Engineering, Gomti Institute of Technology, Lucknow
+2023 - 2027 (expected) | CGPA 7.8 / 10 after six semesters
+
+SKILLS
+Languages: Python, SQL, JavaScript
+Backend: REST APIs, Redis, PostgreSQL, JWT authentication
+DevOps: Docker, Kubernetes, Git, Linux
+
+PROJECTS
+Tiffin API - REST API for a tiffin subscription service | Jul 2026 - Aug 2026
+https://gitforge.example/farhan-q/tiffin-api
+- Built a REST API in Python for a tiffin service with customers, weekly menus, subscriptions and pauses.
+- Added a Redis cache in front of the weekly menu endpoint, which halved response times.
+- Secured every endpoint with JWT authentication.
+- Stored all data in PostgreSQL with foreign keys between customers, subscriptions and pauses.
+- Packaged the service with Docker and deployed it on Kubernetes.
+- Wrote 24 unit and API tests.
+
+ACHIEVEMENTS
+- Winner, college web development contest, 2025.

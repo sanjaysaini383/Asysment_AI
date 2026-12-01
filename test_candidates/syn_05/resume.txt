@@ -1,0 +1,23 @@
+Sneha Pillai
+Thiruvananthapuram, Kerala | sneha.pillai@mailbox.example | gitforge.example/snehap
+
+EDUCATION
+B.Tech in Computer Science and Engineering, Karamana Institute of Technology, Thiruvananthapuram
+2023 - 2027 (expected) | CGPA 8.9 / 10 after six semesters
+
+SKILLS
+Languages: C++17, C, Python
+Systems: Linux, make, gdb, valgrind, git
+Topics: data structures, hashing, probabilistic data structures
+
+PROJECTS
+bloomset - Bloom filters in C++17 (Feb 2026 - Apr 2026)
+https://gitforge.example/snehap/bloomset
+- Built a Bloom filter and a counting Bloom filter in C++17 that use double hashing, so k positions cost only two hash computations.
+- Benchmarked at 2 million operations per second on 1 million keys.
+- 100% unit test coverage for both filters.
+- Wrote bloomcheck, a command-line tool that loads a dictionary and prints the words of a text that are surely not in it.
+
+ACHIEVEMENTS
+- Finalist, inter-college data structures quiz, 2025.
+- Volunteer, department Linux install fest, August 2025.

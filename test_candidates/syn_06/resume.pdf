@@ -1,0 +1,108 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+6 0 obj
+<< /Length 1785 >>
+stream
+BT
+/F2 11 Tf
+1 0 0 1 54 782 Tm
+(Farhan Qureshi) Tj
+/F1 10 Tf
+1 0 0 1 54 769.5 Tm
+(Lucknow, Uttar Pradesh | farhan.qureshi@mailbox.example | https://gitforge.example/farhan-q) Tj
+/F2 11 Tf
+1 0 0 1 54 744.5 Tm
+(EDUCATION) Tj
+/F1 10 Tf
+1 0 0 1 54 732 Tm
+(B.Tech in Computer Science and Engineering, Gomti Institute of Technology, Lucknow) Tj
+/F1 10 Tf
+1 0 0 1 54 719.5 Tm
+(2023 - 2027 \(expected\) | CGPA 7.8 / 10 after six semesters) Tj
+/F2 11 Tf
+1 0 0 1 54 694.5 Tm
+(SKILLS) Tj
+/F1 10 Tf
+1 0 0 1 54 682 Tm
+(Languages: Python, SQL, JavaScript) Tj
+/F1 10 Tf
+1 0 0 1 54 669.5 Tm
+(Backend: REST APIs, Redis, PostgreSQL, JWT authentication) Tj
+/F1 10 Tf
+1 0 0 1 54 657 Tm
+(DevOps: Docker, Kubernetes, Git, Linux) Tj
+/F2 11 Tf
+1 0 0 1 54 632 Tm
+(PROJECTS) Tj
+/F1 10 Tf
+1 0 0 1 54 619.5 Tm
+(Tiffin API - REST API for a tiffin subscription service | Jul 2026 - Aug 2026) Tj
+/F1 10 Tf
+1 0 0 1 54 607 Tm
+(https://gitforge.example/farhan-q/tiffin-api) Tj
+/F1 10 Tf
+1 0 0 1 54 594.5 Tm
+(- Built a REST API in Python for a tiffin service with customers, weekly menus,) Tj
+/F1 10 Tf
+1 0 0 1 54 582 Tm
+(subscriptions and pauses.) Tj
+/F1 10 Tf
+1 0 0 1 54 569.5 Tm
+(- Added a Redis cache in front of the weekly menu endpoint, which halved response times.) Tj
+/F1 10 Tf
+1 0 0 1 54 557 Tm
+(- Secured every endpoint with JWT authentication.) Tj
+/F1 10 Tf
+1 0 0 1 54 544.5 Tm
+(- Stored all data in PostgreSQL with foreign keys between customers, subscriptions and) Tj
+/F1 10 Tf
+1 0 0 1 54 532 Tm
+(pauses.) Tj
+/F1 10 Tf
+1 0 0 1 54 519.5 Tm
+(- Packaged the service with Docker and deployed it on Kubernetes.) Tj
+/F1 10 Tf
+1 0 0 1 54 507 Tm
+(- Wrote 24 unit and API tests.) Tj
+/F2 11 Tf
+1 0 0 1 54 482 Tm
+(ACHIEVEMENTS) Tj
+/F1 10 Tf
+1 0 0 1 54 469.5 Tm
+(- Winner, college web development contest, 2025.) Tj
+ET
+endstream
+endobj
+7 0 obj
+<< /Title (Resume) /Producer (tools/make_candidate.py) >>
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000121 00000 n 
+0000000257 00000 n 
+0000000354 00000 n 
+0000000456 00000 n 
+0000002292 00000 n 
+trailer
+<< /Size 8 /Root 1 0 R /Info 7 0 R >>
+startxref
+2365
+%%EOF

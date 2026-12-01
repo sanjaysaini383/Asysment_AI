@@ -1,0 +1,52 @@
+?   	gitforge.example/pema-lhamo/sudoku-go	[no test files]
+=== RUN   TestParseReadsGivensAndBlanks
+--- PASS: TestParseReadsGivensAndBlanks (0.00s)
+=== RUN   TestParseIgnoresLayout
+--- PASS: TestParseIgnoresLayout (0.00s)
+=== RUN   TestParseRejectsBadInput
+--- PASS: TestParseRejectsBadInput (0.00s)
+=== RUN   TestParseFindsConflicts
+--- PASS: TestParseFindsConflicts (0.00s)
+=== RUN   TestStringShowsBoxes
+--- PASS: TestStringShowsBoxes (0.00s)
+=== RUN   TestSolveEasy
+--- PASS: TestSolveEasy (0.00s)
+=== RUN   TestSolutionKeepsTheRules
+--- PASS: TestSolutionKeepsTheRules (0.00s)
+=== RUN   TestSolveEmptyBoard
+--- PASS: TestSolveEmptyBoard (0.00s)
+=== RUN   TestSolveRejectsConflictingGivens
+--- PASS: TestSolveRejectsConflictingGivens (0.00s)
+=== RUN   TestSolveReportsNoSolution
+--- PASS: TestSolveReportsNoSolution (0.00s)
+PASS
+ok  	gitforge.example/pema-lhamo/sudoku-go/sudoku	0.004s
+puzzle 1: solved
+534 678 912
+672 195 348
+198 342 567
+
+859 761 423
+426 853 791
+713 924 856
+
+961 537 284
+287 419 635
+345 286 179
+
+puzzle 2: solved
+549 263 187
+731 589 426
+682 147 935
+
+497 321 568
+316 458 792
+258 976 314
+
+175 632 849
+964 815 273
+823 794 651
+
+puzzle 3: two cells in the same row, column or box hold the same digit
+
+3 puzzles, 2 solved

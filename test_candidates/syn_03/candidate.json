@@ -1,0 +1,28 @@
+{
+  "id": "syn_03",
+  "resume": {
+    "pdf": "resume.pdf",
+    "text": "resume.txt"
+  },
+  "job_description": "job_description.md",
+  "repos": [
+    {
+      "name": "library-desk",
+      "url": "https://gitforge.example/ananya-k/library-desk",
+      "bundle": "repos/library-desk.bundle"
+    }
+  ],
+  "build_results": [
+    {
+      "repo": "library-desk",
+      "status": "success",
+      "environment": "Docker image eclipse-temurin:17.0.13_11-jdk-jammy",
+      "build_command": "sh build.sh",
+      "build_exit_code": 0,
+      "build_log": "build_results/library-desk/build.log",
+      "run_command": "java -cp out librarydesk.TestRunner",
+      "run_exit_code": 0,
+      "run_output": "build_results/library-desk/run_output.txt"
+    }
+  ]
+}

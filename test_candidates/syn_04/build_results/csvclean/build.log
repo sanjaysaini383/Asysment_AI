@@ -1,0 +1,26 @@
+test_bad_date_is_kept_and_reported (test_cleaner.CleanerTest.test_bad_date_is_kept_and_reported) ... ok
+test_dates_are_converted (test_cleaner.CleanerTest.test_dates_are_converted) ... ok
+test_empty_markers_become_empty (test_cleaner.CleanerTest.test_empty_markers_become_empty) ... ok
+test_extra_values_of_a_long_row_are_dropped (test_cleaner.CleanerTest.test_extra_values_of_a_long_row_are_dropped) ... ok
+test_missing_value_of_a_short_row_is_empty (test_cleaner.CleanerTest.test_missing_value_of_a_short_row_is_empty) ... ok
+test_spaces_are_collapsed (test_cleaner.CleanerTest.test_spaces_are_collapsed) ... ok
+test_cleans_file_to_output (test_cli.CliTest.test_cleans_file_to_output) ... ok
+test_dedupe_on_a_column (test_cli.CliTest.test_dedupe_on_a_column) ... ok
+test_empty_file_writes_nothing (test_cli.CliTest.test_empty_file_writes_nothing) ... ok
+test_report_goes_to_stderr (test_cli.CliTest.test_report_goes_to_stderr) ... ok
+test_day_first_with_slashes (test_dates.DatesTest.test_day_first_with_slashes) ... ok
+test_dots_and_dashes (test_dates.DatesTest.test_dots_and_dashes) ... ok
+test_garbage_gives_none (test_dates.DatesTest.test_garbage_gives_none) ... ok
+test_impossible_day_gives_none (test_dates.DatesTest.test_impossible_day_gives_none) ... ok
+test_iso_is_kept (test_dates.DatesTest.test_iso_is_kept) ... ok
+test_month_name (test_dates.DatesTest.test_month_name) ... ok
+test_first_copy_is_kept_in_order (test_dedupe.DedupeTest.test_first_copy_is_kept_in_order) ... ok
+test_key_columns_ignore_case_and_other_columns (test_dedupe.DedupeTest.test_key_columns_ignore_case_and_other_columns) ... ok
+test_whole_row_counts_when_no_key_is_given (test_dedupe.DedupeTest.test_whole_row_counts_when_no_key_is_given) ... ok
+test_lines_show_counts (test_report.ReportTest.test_lines_show_counts) ... ok
+test_only_ten_bad_dates_are_listed (test_report.ReportTest.test_only_ten_bad_dates_are_listed) ... ok
+
+----------------------------------------------------------------------
+Ran 21 tests in 0.012s
+
+OK

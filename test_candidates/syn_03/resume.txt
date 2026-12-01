@@ -1,0 +1,22 @@
+Ananya Kulkarni
+Pune, Maharashtra | ananya.kulkarni@mailbox.example | https://gitforge.example/ananya-k
+
+EDUCATION
+B.Tech in Computer Engineering, Indrayani Institute of Engineering, Pune
+2023 - 2027 (expected) | CGPA 8.2 / 10 after six semesters
+
+SKILLS
+Languages: Java, C++, SQL
+Concepts: object-oriented design, REST APIs, unit testing
+Tools: Git, IntelliJ IDEA, Linux
+
+PROJECTS
+Library Desk - college library backend in Java | Feb 2026 - Mar 2026
+https://gitforge.example/ananya-k/library-desk
+- Built the entire backend by myself: book catalog, member registration, loans with due dates and fines, and a REST API in plain Java.
+- Implemented member registration with roll number and e-mail validation, and a CSV import that adds a whole class at once.
+- Wrote 26 tests on a home-made test runner, because the lab machines do not allow external jars.
+
+ACHIEVEMENTS
+- Second place, intra-college hackathon HackIndrayani, 2025.
+- Teaching assistant for the second-year Java lab, Jul 2026 - Oct 2026.

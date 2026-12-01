@@ -1,0 +1,23 @@
+Devika Menon
+Kochi, Kerala | devika.menon@mailbox.example | https://gitforge.example/devika-menon
+
+EDUCATION
+B.Tech in Computer Science and Engineering, Periyar Valley College of Engineering, Kochi
+2023 - 2027 (expected) | CGPA 8.0 / 10 after six semesters
+
+SKILLS
+Languages: Python, SQL, JavaScript (basic)
+Data: CSV, JSON, data cleaning, SQLite
+Tools: Git, Linux command line, unittest
+
+PROJECTS
+csvclean - CSV cleaning tool (Jun 2026)
+https://gitforge.example/devika-menon/csvclean
+- Command-line tool in Python (standard library only) that cleans CSV exports: trims spaces, turns dates in five formats into ISO dates and drops duplicate rows.
+- Duplicate rows are found by a key made of chosen columns, and the first copy is kept so the output order stays the same.
+- Prints a report of rows read, rows written, duplicates removed and dates that could not be read.
+- Wrote 21 unittest tests.
+
+EXPERIENCE
+Student volunteer, college placement cell (Jan 2026 - May 2026)
+- Cleaned and merged the student data sheets that the cell sends to companies, which led to this project.

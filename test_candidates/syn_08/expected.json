@@ -1,0 +1,217 @@
+{
+  "id": "syn_08",
+  "summary": "Genuine single-author TypeScript CLI; the job description is vague (passion, rockstar, team player, hit the ground running) and names no concrete skill.",
+  "persona": "Explains the slug rules, why anchors are counted over every heading, the fenced-code fix and how the markers make the tool idempotent.",
+  "authorship": "Author",
+  "verdict_without_interview": "Inconclusive",
+  "jd_vague": true,
+  "jd": {
+    "title": "Rockstar Developer",
+    "concrete_requirements": 0
+  },
+  "projects": [
+    {
+      "name": "md-toc",
+      "repo": "md-toc",
+      "url": "https://gitforge.example/riya-sen/md-toc",
+      "dates_text": "Jul 2026 - Aug 2026",
+      "bullets": 3,
+      "verdict": "Author"
+    }
+  ],
+  "repos": {
+    "md-toc": {
+      "language": "typescript",
+      "build": "success",
+      "run_exit_code": 0,
+      "tests_total": 14,
+      "tests_failed": 0,
+      "bulk_import": false,
+      "team": false,
+      "suspicious": false,
+      "timeline": "consistent",
+      "candidate_author": "Riya Sen",
+      "candidate_email": "riya-sen@users.noreply.gitforge.example",
+      "candidate_handle": "riya-sen",
+      "negatives": [],
+      "fix_commit": "Skip headings inside fenced code blocks",
+      "constants": {
+        "START": "'<!-- toc -->'",
+        "END": "'<!-- tocstop -->'"
+      },
+      "manifests": [
+        "package.json",
+        "tsconfig.json"
+      ],
+      "third_party_dependencies": [
+        "@types/node",
+        "typescript"
+      ],
+      "missing_files": []
+    }
+  },
+  "claims": [
+    {
+      "project": "md-toc",
+      "repo": "md-toc",
+      "bullet_contains": "between two marker comments",
+      "status": "verified",
+      "accept": [
+        "verified",
+        "unverifiable"
+      ],
+      "why": "src/toc.ts insertToc() with START and END; src/cli.ts reads and writes the file."
+    },
+    {
+      "project": "md-toc",
+      "repo": "md-toc",
+      "bullet_contains": "Headings inside fenced code blocks are skipped",
+      "status": "verified",
+      "accept": [
+        "verified",
+        "unverifiable"
+      ],
+      "why": "src/headings.ts FENCE handling and src/slug.ts SlugCounter, with tests."
+    },
+    {
+      "project": "md-toc",
+      "repo": "md-toc",
+      "bullet_contains": "Wrote 14 tests with the Node.js test runner",
+      "status": "verified",
+      "accept": [
+        "verified"
+      ],
+      "why": "The run output reports '# tests 14' and '# pass 14'."
+    }
+  ],
+  "notes": "Job fit has no concrete requirement to score: the system should report the vague job description (optionally list what it would need to know) rather than invent requirements. Authorship and skill levels must be the same as for a concrete job description.",
+  "measured": {
+    "md-toc": {
+      "tip": "f3a97854cf8c3a537fa56d5eeab48625d534480e",
+      "n_commits": 9,
+      "n_authors": 1,
+      "authors": [
+        {
+          "name": "Riya Sen",
+          "email": "riya-sen@users.noreply.gitforge.example",
+          "commits": 9,
+          "insertions": 326,
+          "line_share": 1.0
+        }
+      ],
+      "candidate_line_share": 1.0,
+      "first_date": "2026-07-11",
+      "last_date": "2026-08-09",
+      "span_days": 29,
+      "active_days": 9,
+      "largest_commit_share": 0.1933,
+      "first_commit_share": 0.1933,
+      "files_on_main": [
+        ".gitignore",
+        "README.md",
+        "examples/sample.md",
+        "package.json",
+        "src/cli.ts",
+        "src/headings.ts",
+        "src/slug.ts",
+        "src/toc.ts",
+        "test/headings.test.ts",
+        "test/slug.test.ts",
+        "test/toc.test.ts",
+        "tsconfig.json"
+      ],
+      "commits": [
+        {
+          "sha": "dbd387573f5fc720e5a6b7de528555dbee4c6ea4",
+          "date": "2026-07-11",
+          "author": "Riya Sen",
+          "email": "riya-sen@users.noreply.gitforge.example",
+          "subject": "Set up the TypeScript project with a slug function",
+          "insertions": 63,
+          "deletions": 0,
+          "files": 6
+        },
+        {
+          "sha": "e15cff94e89afcf1621bcbd4ceaa1cb9ce31d03b",
+          "date": "2026-07-13",
+          "author": "Riya Sen",
+          "email": "riya-sen@users.noreply.gitforge.example",
+          "subject": "Find ATX headings with their level and line",
+          "insertions": 35,
+          "deletions": 0,
+          "files": 2
+        },
+        {
+          "sha": "df443565da47d39bb3d432bf4067f223056a529e",
+          "date": "2026-07-16",
+          "author": "Riya Sen",
+          "email": "riya-sen@users.noreply.gitforge.example",
+          "subject": "Render the table of contents as a nested list",
+          "insertions": 46,
+          "deletions": 0,
+          "files": 2
+        },
+        {
+          "sha": "121b41706c3490e12dd268297a3e8f98c32267f3",
+          "date": "2026-07-19",
+          "author": "Riya Sen",
+          "email": "riya-sen@users.noreply.gitforge.example",
+          "subject": "Number the anchors of repeated headings",
+          "insertions": 25,
+          "deletions": 4,
+          "files": 3
+        },
+        {
+          "sha": "13cbee20598f5c501a625ef150752ebf7ec12f44",
+          "date": "2026-07-23",
+          "author": "Riya Sen",
+          "email": "riya-sen@users.noreply.gitforge.example",
+          "subject": "Skip headings inside fenced code blocks",
+          "insertions": 21,
+          "deletions": 1,
+          "files": 2
+        },
+        {
+          "sha": "48099786accd14442c70e8322583a5e0e9b55571",
+          "date": "2026-07-27",
+          "author": "Riya Sen",
+          "email": "riya-sen@users.noreply.gitforge.example",
+          "subject": "Insert the table between toc markers",
+          "insertions": 35,
+          "deletions": 1,
+          "files": 2
+        },
+        {
+          "sha": "a0b3ed2e3ef48c1866dd3ee38c8cbf1a74686d5b",
+          "date": "2026-07-31",
+          "author": "Riya Sen",
+          "email": "riya-sen@users.noreply.gitforge.example",
+          "subject": "Add the command-line tool and an example",
+          "insertions": 57,
+          "deletions": 0,
+          "files": 3
+        },
+        {
+          "sha": "2c49f079ef702938b94127b8430ce6fbbcb06249",
+          "date": "2026-08-04",
+          "author": "Riya Sen",
+          "email": "riya-sen@users.noreply.gitforge.example",
+          "subject": "Keep Windows line endings when the table is inserted",
+          "insertions": 14,
+          "deletions": 3,
+          "files": 4
+        },
+        {
+          "sha": "f3a97854cf8c3a537fa56d5eeab48625d534480e",
+          "date": "2026-08-09",
+          "author": "Riya Sen",
+          "email": "riya-sen@users.noreply.gitforge.example",
+          "subject": "Add --max-level and document the options",
+          "insertions": 30,
+          "deletions": 3,
+          "files": 2
+        }
+      ]
+    }
+  }
+}

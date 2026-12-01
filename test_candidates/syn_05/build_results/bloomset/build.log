@@ -1,0 +1,7 @@
+mkdir -p build
+g++ -std=c++17 -O2 -Wall -Wextra -Iinclude -c -o build/bloom.o src/bloom.cpp
+src/bloom.cpp:3:10: fatal error: hashing.hpp: No such file or directory
+    3 | #include "hashing.hpp"
+      |          ^~~~~~~~~~~~~
+compilation terminated.
+make: *** [Makefile:16: build/bloom.o] Error 1

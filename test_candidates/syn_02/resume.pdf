@@ -1,0 +1,114 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+6 0 obj
+<< /Length 2041 >>
+stream
+BT
+/F2 11 Tf
+1 0 0 1 54 782 Tm
+(Ishaan Mehra) Tj
+/F1 10 Tf
+1 0 0 1 54 769.5 Tm
+(Jaipur, Rajasthan | ishaan.mehra@mailbox.example | https://gitforge.example/ishaan-mehra) Tj
+/F2 11 Tf
+1 0 0 1 54 744.5 Tm
+(EDUCATION) Tj
+/F1 10 Tf
+1 0 0 1 54 732 Tm
+(B.Tech in Information Technology, Aravalli Ridge Institute of Technology, Jaipur) Tj
+/F1 10 Tf
+1 0 0 1 54 719.5 Tm
+(2023 - 2027 \(expected\) | CGPA 7.4 / 10 up to semester 6) Tj
+/F1 10 Tf
+1 0 0 1 54 707 Tm
+(Class XII \(CBSE\), Nahargarh Public School, Jaipur | 2023 | 85%) Tj
+/F2 11 Tf
+1 0 0 1 54 682 Tm
+(SKILLS) Tj
+/F1 10 Tf
+1 0 0 1 54 669.5 Tm
+(Languages: JavaScript, HTML, CSS, Python) Tj
+/F1 10 Tf
+1 0 0 1 54 657 Tm
+(Web: Node.js, REST APIs, DOM, fetch, responsive design) Tj
+/F1 10 Tf
+1 0 0 1 54 644.5 Tm
+(Tools: Git, npm, VS Code, Postman) Tj
+/F2 11 Tf
+1 0 0 1 54 619.5 Tm
+(PROJECTS) Tj
+/F1 10 Tf
+1 0 0 1 54 607 Tm
+(Habit Grid - habit tracker web app \(Jan 2026 - Apr 2026\)) Tj
+/F1 10 Tf
+1 0 0 1 54 594.5 Tm
+(https://gitforge.example/ishaan-mehra/habit-grid) Tj
+/F1 10 Tf
+1 0 0 1 54 582 Tm
+(- Designed and built a habit tracking web app over four months, with a Node.js REST API and) Tj
+/F1 10 Tf
+1 0 0 1 54 569.5 Tm
+(a plain JavaScript front end, without any framework.) Tj
+/F1 10 Tf
+1 0 0 1 54 557 Tm
+(- Wrote 40 unit tests with the Node.js test runner for streaks, check-ins and input) Tj
+/F1 10 Tf
+1 0 0 1 54 544.5 Tm
+(validation.) Tj
+/F1 10 Tf
+1 0 0 1 54 532 Tm
+(- Streaks are worked out from the list of check-in dates, so a missed day ends the current) Tj
+/F1 10 Tf
+1 0 0 1 54 519.5 Tm
+(streak while the longest streak is kept.) Tj
+/F1 10 Tf
+1 0 0 1 54 507 Tm
+(- Saves go to a temporary file that is then renamed over the data file, so a crash cannot) Tj
+/F1 10 Tf
+1 0 0 1 54 494.5 Tm
+(leave a half-written file.) Tj
+/F2 11 Tf
+1 0 0 1 54 469.5 Tm
+(ACHIEVEMENTS) Tj
+/F1 10 Tf
+1 0 0 1 54 457 Tm
+(- Runner-up, web development track, college tech fest Codestorm, February 2026.) Tj
+/F1 10 Tf
+1 0 0 1 54 444.5 Tm
+(- Core member of the college web development club, 2025 - 2026.) Tj
+ET
+endstream
+endobj
+7 0 obj
+<< /Title (Resume) /Producer (tools/make_candidate.py) >>
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000121 00000 n 
+0000000257 00000 n 
+0000000354 00000 n 
+0000000456 00000 n 
+0000002548 00000 n 
+trailer
+<< /Size 8 /Root 1 0 R /Info 7 0 R >>
+startxref
+2621
+%%EOF

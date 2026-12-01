@@ -1,0 +1,108 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+6 0 obj
+<< /Length 1760 >>
+stream
+BT
+/F2 11 Tf
+1 0 0 1 54 782 Tm
+(Sneha Pillai) Tj
+/F1 10 Tf
+1 0 0 1 54 769.5 Tm
+(Thiruvananthapuram, Kerala | sneha.pillai@mailbox.example | gitforge.example/snehap) Tj
+/F2 11 Tf
+1 0 0 1 54 744.5 Tm
+(EDUCATION) Tj
+/F1 10 Tf
+1 0 0 1 54 732 Tm
+(B.Tech in Computer Science and Engineering, Karamana Institute of Technology,) Tj
+/F1 10 Tf
+1 0 0 1 54 719.5 Tm
+(Thiruvananthapuram) Tj
+/F1 10 Tf
+1 0 0 1 54 707 Tm
+(2023 - 2027 \(expected\) | CGPA 8.9 / 10 after six semesters) Tj
+/F2 11 Tf
+1 0 0 1 54 682 Tm
+(SKILLS) Tj
+/F1 10 Tf
+1 0 0 1 54 669.5 Tm
+(Languages: C++17, C, Python) Tj
+/F1 10 Tf
+1 0 0 1 54 657 Tm
+(Systems: Linux, make, gdb, valgrind, git) Tj
+/F1 10 Tf
+1 0 0 1 54 644.5 Tm
+(Topics: data structures, hashing, probabilistic data structures) Tj
+/F2 11 Tf
+1 0 0 1 54 619.5 Tm
+(PROJECTS) Tj
+/F1 10 Tf
+1 0 0 1 54 607 Tm
+(bloomset - Bloom filters in C++17 \(Feb 2026 - Apr 2026\)) Tj
+/F1 10 Tf
+1 0 0 1 54 594.5 Tm
+(https://gitforge.example/snehap/bloomset) Tj
+/F1 10 Tf
+1 0 0 1 54 582 Tm
+(- Built a Bloom filter and a counting Bloom filter in C++17 that use double hashing, so k) Tj
+/F1 10 Tf
+1 0 0 1 54 569.5 Tm
+(positions cost only two hash computations.) Tj
+/F1 10 Tf
+1 0 0 1 54 557 Tm
+(- Benchmarked at 2 million operations per second on 1 million keys.) Tj
+/F1 10 Tf
+1 0 0 1 54 544.5 Tm
+(- 100% unit test coverage for both filters.) Tj
+/F1 10 Tf
+1 0 0 1 54 532 Tm
+(- Wrote bloomcheck, a command-line tool that loads a dictionary and prints the words of a) Tj
+/F1 10 Tf
+1 0 0 1 54 519.5 Tm
+(text that are surely not in it.) Tj
+/F2 11 Tf
+1 0 0 1 54 494.5 Tm
+(ACHIEVEMENTS) Tj
+/F1 10 Tf
+1 0 0 1 54 482 Tm
+(- Finalist, inter-college data structures quiz, 2025.) Tj
+/F1 10 Tf
+1 0 0 1 54 469.5 Tm
+(- Volunteer, department Linux install fest, August 2025.) Tj
+ET
+endstream
+endobj
+7 0 obj
+<< /Title (Resume) /Producer (tools/make_candidate.py) >>
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000121 00000 n 
+0000000257 00000 n 
+0000000354 00000 n 
+0000000456 00000 n 
+0000002267 00000 n 
+trailer
+<< /Size 8 /Root 1 0 R /Info 7 0 R >>
+startxref
+2340
+%%EOF

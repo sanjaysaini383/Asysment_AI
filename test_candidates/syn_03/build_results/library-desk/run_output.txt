@@ -1,0 +1,27 @@
+[pass] CatalogTest.testAddAndFind
+[pass] CatalogTest.testCopiesGoOutAndComeBack
+[pass] CatalogTest.testDuplicateIsbnIsRefused
+[pass] CatalogTest.testIsbnIsNormalized
+[pass] CatalogTest.testSearchByAuthor
+[pass] CatalogTest.testSearchIgnoresCase
+[pass] CatalogTest.testSearchNeedsEveryWord
+[pass] LoanServiceTest.testAtMostThreeBooks
+[pass] LoanServiceTest.testGiveBackReturnsTheCopy
+[pass] LoanServiceTest.testIssueSetsDueDate
+[pass] LoanServiceTest.testNoCopyLeft
+[pass] LoanServiceTest.testUnknownMemberCannotBorrow
+[pass] FinePolicyTest.testFineIsCapped
+[pass] FinePolicyTest.testNoFineOnTheDueDate
+[pass] FinePolicyTest.testNoFineWhenEarly
+[pass] FinePolicyTest.testTwoRupeesPerDayLate
+[pass] MemberServiceTest.testBadEmailIsRefused
+[pass] MemberServiceTest.testBadRollIsRefused
+[pass] MemberServiceTest.testCsvImportReportsBadLines
+[pass] MemberServiceTest.testRegisterCleansInput
+[pass] MemberServiceTest.testSameRollTwiceIsRefused
+[pass] JsonTest.testBookObject
+[pass] JsonTest.testErrorObject
+[pass] JsonTest.testStringIsEscaped
+[pass] OverdueReportTest.testNothingIsLateOnTheDueDate
+[pass] OverdueReportTest.testOnlyLateLoansMostOverdueFirst
+Tests: 26 run, 26 passed, 0 failed

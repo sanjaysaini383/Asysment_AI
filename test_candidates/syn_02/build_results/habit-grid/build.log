@@ -1,0 +1,22 @@
+
+> habit-grid@1.0.0 check
+> node scripts/check.js
+
+checked  server.js
+checked  src/app.js
+checked  src/dates.js
+checked  src/habits.js
+checked  src/http-utils.js
+checked  src/router.js
+checked  src/store.js
+checked  src/streaks.js
+checked  src/validate.js
+checked  public/api.js
+checked  public/app.js
+checked  public/render.js
+checked  scripts/check.js
+checked  scripts/smoke.js
+checked  test/habits.test.js
+checked  test/streaks.test.js
+checked  test/validate.test.js
+17 files, 0 with syntax errors

@@ -1,0 +1,13 @@
+tiffin-api demo: temporary database, server on a free local port
+POST   /customers               -> 201 {"id": 1, "name": "Rehana Farooqui", "phone": "9123456780", "area": "Gomti Nagar"}
+POST   /customers               -> 409 {"error": "a customer with this phone number already exists"}
+POST   /customers               -> 201 {"id": 2, "name": "Tariq Jafri", "phone": "9988776655", "area": "Aliganj"}
+PUT    /menu/2026-07-06         -> 200 {"week": "2026-07-06", "days": "6 days, Monday rajma chawal / chicken curry"}
+GET    /menu/2026-07-06         -> 200 {"week": "2026-07-06", "days": "6 days, Monday rajma chawal / chicken curry"}
+GET    /menu/2026-07-07         -> 400 {"error": "week must be the date of a Monday"}
+POST   /subscriptions           -> 201 {"id": 1, "customer_id": 1, "customer": "Rehana Farooqui", "plan": "veg", "start_date": "2026-07-06", "end_date": "2026-07-29", "pauses": 0}
+POST   /subscriptions           -> 400 {"error": "plan must be veg or nonveg"}
+POST   /subscriptions/1/pause   -> 200 {"id": 1, "customer_id": 1, "customer": "Rehana Farooqui", "plan": "veg", "start_date": "2026-07-06", "end_date": "2026-08-01", "pauses": 1}
+POST   /subscriptions/1/pause   -> 409 {"error": "a pause must start between the first and the last day of the subscription"}
+GET    /subscriptions/1         -> 200 {"id": 1, "customer_id": 1, "customer": "Rehana Farooqui", "plan": "veg", "start_date": "2026-07-06", "end_date": "2026-08-01", "pauses": 1}
+DELETE /customers/1             -> 405 {"error": "method not allowed"}

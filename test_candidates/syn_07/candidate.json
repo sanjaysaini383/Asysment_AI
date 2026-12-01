@@ -1,0 +1,28 @@
+{
+  "id": "syn_07",
+  "resume": {
+    "pdf": "resume.pdf",
+    "text": "resume.txt"
+  },
+  "job_description": "job_description.md",
+  "repos": [
+    {
+      "name": "sudoku-go",
+      "url": "https://gitforge.example/pema-lhamo/sudoku-go",
+      "bundle": "repos/sudoku-go.bundle"
+    }
+  ],
+  "build_results": [
+    {
+      "repo": "sudoku-go",
+      "status": "success",
+      "environment": "Docker image golang:1.22.10-bookworm",
+      "build_command": "make build",
+      "build_exit_code": 0,
+      "build_log": "build_results/sudoku-go/build.log",
+      "run_command": "go test -v ./... && ./bin/sudoku puzzles/easy.txt",
+      "run_exit_code": 0,
+      "run_output": "build_results/sudoku-go/run_output.txt"
+    }
+  ]
+}

@@ -1,0 +1,70 @@
+$ booknook add "The Salt Road" --author "Anaya Rao" --pages 320 --date 2026-01-03
+added 1: The Salt Road
+
+$ booknook add "Quiet Engines" --author "T. Mendes" --pages 210 --date 2026-01-10
+added 2: Quiet Engines
+
+$ booknook read 1 120 --date 2026-01-12
+1: The Salt Road  120/320 pages
+
+$ booknook done 2 --date 2026-01-28
+finished 2: Quiet Engines
+
+$ booknook import samples/wishlist.csv --date 2026-02-01
+imported 2, skipped 1
+
+$ booknook read 3 60 --date 2026-02-04
+3: Monsoon Arithmetic  60/412 pages
+
+$ booknook list
+  1  The Salt Road                  [########............]  120/320
+  2  Quiet Engines                  [####################]  done 2026-01-28
+  3  Monsoon Arithmetic             [###.................]  60/412
+  4  Paper Kites                    [....................]  0/188
+
+$ booknook stats
+books: 4, finished: 1
+pages read per month:
+  2026-01  330
+  2026-02  60
+average days to finish: 18.0
+
+the log has 7 lines and its first line is unchanged:
+  {"author": "Anaya Rao", "date": "2026-01-03", "id": 1, "op": "add", "pages": 320, "title": "The Salt Road"}
+test_add_then_list (tests.test_cli.CliTest.test_add_then_list) ... ok
+test_list_shows_a_progress_bar (tests.test_cli.CliTest.test_list_shows_a_progress_bar) ... ok
+test_list_when_empty (tests.test_cli.CliTest.test_list_when_empty) ... ok
+test_no_command_prints_help (tests.test_cli.CliTest.test_no_command_prints_help) ... ok
+test_read_unknown_book_fails (tests.test_cli.CliTest.test_read_unknown_book_fails) ... ok
+test_title_too_long_fails (tests.test_cli.CliTest.test_title_too_long_fails) ... ok
+test_bad_rows_are_skipped (tests.test_importer.ImporterTest.test_bad_rows_are_skipped) ... ok
+test_blank_rows_are_ignored (tests.test_importer.ImporterTest.test_blank_rows_are_ignored) ... ok
+test_columns_can_be_in_any_order_and_case (tests.test_importer.ImporterTest.test_columns_can_be_in_any_order_and_case) ... ok
+test_import_empty_file_adds_nothing (tests.test_importer.ImporterTest.test_import_empty_file_adds_nothing) ... ok
+test_imports_rows (tests.test_importer.ImporterTest.test_imports_rows) ... ok
+test_missing_column_is_an_error (tests.test_importer.ImporterTest.test_missing_column_is_an_error) ... ok
+test_clean_title_collapses_spaces (tests.test_models.ModelsTest.test_clean_title_collapses_spaces) ... ok
+test_empty_title_is_rejected (tests.test_models.ModelsTest.test_empty_title_is_rejected) ... ok
+test_finished_book (tests.test_models.ModelsTest.test_finished_book) ... ok
+test_pages_must_be_in_range (tests.test_models.ModelsTest.test_pages_must_be_in_range) ... ok
+test_progress (tests.test_models.ModelsTest.test_progress) ... ok
+test_progress_is_capped_at_one (tests.test_models.ModelsTest.test_progress_is_capped_at_one) ... ok
+test_title_at_the_limit_is_kept (tests.test_models.ModelsTest.test_title_at_the_limit_is_kept) ... ok
+test_title_over_the_limit_is_rejected (tests.test_models.ModelsTest.test_title_over_the_limit_is_rejected) ... ok
+test_average_days_to_finish (tests.test_stats.StatsTest.test_average_days_to_finish) ... ok
+test_average_is_none_without_finished_books (tests.test_stats.StatsTest.test_average_is_none_without_finished_books) ... ok
+test_days_between (tests.test_stats.StatsTest.test_days_between) ... ok
+test_pages_per_month_counts_only_new_pages (tests.test_stats.StatsTest.test_pages_per_month_counts_only_new_pages) ... ok
+test_reading_backwards_adds_nothing (tests.test_stats.StatsTest.test_reading_backwards_adds_nothing) ... ok
+test_add_then_books (tests.test_store.StoreTest.test_add_then_books) ... ok
+test_cut_off_last_line_is_skipped (tests.test_store.StoreTest.test_cut_off_last_line_is_skipped) ... ok
+test_done_reads_every_page (tests.test_store.StoreTest.test_done_reads_every_page) ... ok
+test_missing_file_means_no_books (tests.test_store.StoreTest.test_missing_file_means_no_books) ... ok
+test_old_lines_are_never_rewritten (tests.test_store.StoreTest.test_old_lines_are_never_rewritten) ... ok
+test_read_is_capped_at_the_page_count (tests.test_store.StoreTest.test_read_is_capped_at_the_page_count) ... ok
+test_unknown_book_is_an_error (tests.test_store.StoreTest.test_unknown_book_is_an_error) ... ok
+
+----------------------------------------------------------------------
+Ran 32 tests in 0.041s
+
+OK

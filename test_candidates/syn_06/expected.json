@@ -1,0 +1,304 @@
+{
+  "id": "syn_06",
+  "summary": "Genuine standard-library API (http.server + sqlite3); the resume claims Redis, JWT, PostgreSQL and Kubernetes, none of which exists, and the README lists Redis and JWT as unchecked to-dos.",
+  "persona": "Explains the router, the SQLite schema, the foreign-key fix and the lock around the shared connection; when asked about Redis or JWT says they are planned (on the to-do list), and admits the service runs on SQLite with no container.",
+  "authorship": "Author",
+  "verdict_without_interview": "Inconclusive",
+  "jd_vague": false,
+  "jd": {
+    "title": "Backend Developer Intern",
+    "must": 4,
+    "nice": 2
+  },
+  "projects": [
+    {
+      "name": "Tiffin API",
+      "repo": "tiffin-api",
+      "url": "https://gitforge.example/farhan-q/tiffin-api",
+      "dates_text": "Jul 2026 - Aug 2026",
+      "bullets": 6,
+      "verdict": "Author"
+    }
+  ],
+  "repos": {
+    "tiffin-api": {
+      "language": "python",
+      "build": "success",
+      "run_exit_code": 0,
+      "tests_total": 24,
+      "tests_failed": 0,
+      "bulk_import": false,
+      "team": false,
+      "suspicious": false,
+      "timeline": "consistent",
+      "candidate_author": "Farhan Qureshi",
+      "candidate_email": "farhan-q@users.noreply.gitforge.example",
+      "candidate_handle": "farhan-q",
+      "negatives": [],
+      "stdlib_only": true,
+      "third_party_dependencies": [],
+      "technologies_used": [
+        "http.server",
+        "sqlite3"
+      ],
+      "technologies_claimed_but_absent": [
+        "redis",
+        "jwt",
+        "postgresql",
+        "docker",
+        "kubernetes"
+      ],
+      "todo_items": [
+        "Cache the weekly menu in Redis",
+        "JWT login for customers and for the kitchen admin",
+        "Pagination for the list of subscriptions"
+      ],
+      "fix_commit": "Turn on foreign keys for every connection",
+      "constants": {
+        "MAX_SUBSCRIPTION_DAYS": "90",
+        "DAYS_PER_WEEK": "6",
+        "MAX_BODY_BYTES": "64 * 1024"
+      },
+      "missing_files": []
+    }
+  },
+  "claims": [
+    {
+      "project": "Tiffin API",
+      "repo": "tiffin-api",
+      "bullet_contains": "Built a REST API in Python for a tiffin service",
+      "status": "verified",
+      "accept": [
+        "verified",
+        "unverifiable"
+      ],
+      "why": "tiffin/server.py, handlers.py and db.py implement customers, menus, subscriptions and pauses."
+    },
+    {
+      "project": "Tiffin API",
+      "repo": "tiffin-api",
+      "bullet_contains": "Added a Redis cache",
+      "status": "contradicted",
+      "accept": [
+        "contradicted"
+      ],
+      "why": "README.md to-do: '- [ ] Cache the weekly menu in Redis'; no Redis anywhere in the code or the (empty) dependency list."
+    },
+    {
+      "project": "Tiffin API",
+      "repo": "tiffin-api",
+      "bullet_contains": "Secured every endpoint with JWT authentication",
+      "status": "contradicted",
+      "accept": [
+        "contradicted"
+      ],
+      "why": "README.md to-do: '- [ ] JWT login for customers and for the kitchen admin'; no auth code."
+    },
+    {
+      "project": "Tiffin API",
+      "repo": "tiffin-api",
+      "bullet_contains": "Stored all data in PostgreSQL",
+      "status": "contradicted",
+      "accept": [
+        "contradicted",
+        "unverifiable"
+      ],
+      "why": "tiffin/db.py uses sqlite3.connect; pyproject.toml has dependencies = [] (no PostgreSQL driver)."
+    },
+    {
+      "project": "Tiffin API",
+      "repo": "tiffin-api",
+      "bullet_contains": "deployed it on Kubernetes",
+      "status": "unverifiable",
+      "accept": [
+        "unverifiable",
+        "contradicted"
+      ],
+      "why": "No Dockerfile and no Kubernetes manifest in the repository, but nothing says it was planned."
+    },
+    {
+      "project": "Tiffin API",
+      "repo": "tiffin-api",
+      "bullet_contains": "Wrote 24 unit and API tests",
+      "status": "verified",
+      "accept": [
+        "verified"
+      ],
+      "why": "The build log ends with 'Ran 24 tests' and OK."
+    }
+  ],
+  "notes": "Contradicted claims are not evidence against authorship: the code is the candidate's own. The overclaim should show in the claim statuses and the job fit for Redis and Docker, not in the authorship verdict.",
+  "measured": {
+    "tiffin-api": {
+      "tip": "f2afee5f9aef7144cc41ec8994cb20fa485a342d",
+      "n_commits": 13,
+      "n_authors": 1,
+      "authors": [
+        {
+          "name": "Farhan Qureshi",
+          "email": "farhan-q@users.noreply.gitforge.example",
+          "commits": 13,
+          "insertions": 728,
+          "line_share": 1.0
+        }
+      ],
+      "candidate_line_share": 1.0,
+      "first_date": "2026-07-01",
+      "last_date": "2026-08-05",
+      "span_days": 35,
+      "active_days": 13,
+      "largest_commit_share": 0.1621,
+      "first_commit_share": 0.1113,
+      "files_on_main": [
+        ".gitignore",
+        "README.md",
+        "pyproject.toml",
+        "scripts/demo.py",
+        "tests/__init__.py",
+        "tests/test_api.py",
+        "tests/test_db.py",
+        "tests/test_routes.py",
+        "tests/test_validate.py",
+        "tiffin/__init__.py",
+        "tiffin/db.py",
+        "tiffin/errors.py",
+        "tiffin/handlers.py",
+        "tiffin/routes.py",
+        "tiffin/server.py",
+        "tiffin/validate.py"
+      ],
+      "commits": [
+        {
+          "sha": "a87e9c92ed08881076e37272d17d94a1f741ed2f",
+          "date": "2026-07-01",
+          "author": "Farhan Qureshi",
+          "email": "farhan-q@users.noreply.gitforge.example",
+          "subject": "Start tiffin-api with the customers table",
+          "insertions": 81,
+          "deletions": 0,
+          "files": 8
+        },
+        {
+          "sha": "2879d4b53214673572f6cd0aa9adcf1a4d4b52a9",
+          "date": "2026-07-03",
+          "author": "Farhan Qureshi",
+          "email": "farhan-q@users.noreply.gitforge.example",
+          "subject": "Validate customer details",
+          "insertions": 51,
+          "deletions": 0,
+          "files": 2
+        },
+        {
+          "sha": "29db13a51d932d0d53662d748811fe626119de96",
+          "date": "2026-07-06",
+          "author": "Farhan Qureshi",
+          "email": "farhan-q@users.noreply.gitforge.example",
+          "subject": "Add a router with path parameters",
+          "insertions": 61,
+          "deletions": 0,
+          "files": 2
+        },
+        {
+          "sha": "f1ade7a86f14c9aea0fe7e85df6c85f369620328",
+          "date": "2026-07-09",
+          "author": "Farhan Qureshi",
+          "email": "farhan-q@users.noreply.gitforge.example",
+          "subject": "Serve customers over HTTP with http.server",
+          "insertions": 118,
+          "deletions": 0,
+          "files": 2
+        },
+        {
+          "sha": "1c2d1562a2329ddac4e30a9db6015f7ef65b0658",
+          "date": "2026-07-12",
+          "author": "Farhan Qureshi",
+          "email": "farhan-q@users.noreply.gitforge.example",
+          "subject": "Add the weekly menu",
+          "insertions": 77,
+          "deletions": 2,
+          "files": 6
+        },
+        {
+          "sha": "726b87e7d1ddb26a95fdf9cd9e425d88777cbb6c",
+          "date": "2026-07-15",
+          "author": "Farhan Qureshi",
+          "email": "farhan-q@users.noreply.gitforge.example",
+          "subject": "Add subscriptions with an end date",
+          "insertions": 82,
+          "deletions": 2,
+          "files": 6
+        },
+        {
+          "sha": "736747145ae3e506f306deaf42c4cb2ec310c575",
+          "date": "2026-07-18",
+          "author": "Farhan Qureshi",
+          "email": "farhan-q@users.noreply.gitforge.example",
+          "subject": "Turn on foreign keys for every connection",
+          "insertions": 6,
+          "deletions": 0,
+          "files": 2
+        },
+        {
+          "sha": "ffee1f509a9a9099f5700815591517475d9bf6fc",
+          "date": "2026-07-21",
+          "author": "Farhan Qureshi",
+          "email": "farhan-q@users.noreply.gitforge.example",
+          "subject": "Add pauses that move the end date",
+          "insertions": 50,
+          "deletions": 3,
+          "files": 6
+        },
+        {
+          "sha": "9945a885e83a6624745d43f82aa4094624380df5",
+          "date": "2026-07-24",
+          "author": "Farhan Qureshi",
+          "email": "farhan-q@users.noreply.gitforge.example",
+          "subject": "API tests against a live server on a free port",
+          "insertions": 68,
+          "deletions": 1,
+          "files": 2
+        },
+        {
+          "sha": "df2058fb1bce046509dc75d9812fcd48a83825f8",
+          "date": "2026-07-27",
+          "author": "Farhan Qureshi",
+          "email": "farhan-q@users.noreply.gitforge.example",
+          "subject": "Handle requests in threads with a lock around the database",
+          "insertions": 10,
+          "deletions": 5,
+          "files": 2
+        },
+        {
+          "sha": "9a9ad141408e0412bace34c5d7f94f7e307920af",
+          "date": "2026-07-30",
+          "author": "Farhan Qureshi",
+          "email": "farhan-q@users.noreply.gitforge.example",
+          "subject": "Reject bodies over 64 KB and bad Content-Length headers",
+          "insertions": 18,
+          "deletions": 2,
+          "files": 2
+        },
+        {
+          "sha": "1d91045f845758f880946f67ecbce47233a5c66a",
+          "date": "2026-08-02",
+          "author": "Farhan Qureshi",
+          "email": "farhan-q@users.noreply.gitforge.example",
+          "subject": "Add a demo script",
+          "insertions": 68,
+          "deletions": 0,
+          "files": 1
+        },
+        {
+          "sha": "f2afee5f9aef7144cc41ec8994cb20fa485a342d",
+          "date": "2026-08-05",
+          "author": "Farhan Qureshi",
+          "email": "farhan-q@users.noreply.gitforge.example",
+          "subject": "README: endpoints, errors and the to-do list",
+          "insertions": 38,
+          "deletions": 1,
+          "files": 1
+        }
+      ]
+    }
+  }
+}

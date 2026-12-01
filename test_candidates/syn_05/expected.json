@@ -1,0 +1,247 @@
+{
+  "id": "syn_05",
+  "summary": "Genuine C++ project whose build fails on a header that was included but never committed; the resume's coverage and benchmark claims have nothing behind them.",
+  "persona": "Explains double hashing and why h2 is odd, the sizing formulas, the 4-bit counter cap and the move to hashing.hpp; admits the header was never committed and that the benchmark number was measured on a laptop with no code in the repository.",
+  "authorship": "Author",
+  "verdict_without_interview": "Inconclusive",
+  "jd_vague": false,
+  "jd": {
+    "title": "Systems Programming Intern",
+    "must": 4,
+    "nice": 2
+  },
+  "projects": [
+    {
+      "name": "bloomset",
+      "repo": "bloomset",
+      "url": "https://gitforge.example/snehap/bloomset",
+      "dates_text": "Feb 2026 - Apr 2026",
+      "bullets": 4,
+      "verdict": "Author"
+    }
+  ],
+  "repos": {
+    "bloomset": {
+      "language": "cpp",
+      "build": "failure",
+      "build_exit_code": 2,
+      "run_exit_code": null,
+      "tests_total": null,
+      "tests_failed": null,
+      "bulk_import": false,
+      "team": false,
+      "suspicious": false,
+      "timeline": "consistent",
+      "candidate_author": "Sneha Pillai",
+      "candidate_email": "snehap@users.noreply.gitforge.example",
+      "candidate_handle": "snehap",
+      "negatives": [
+        "build_failure_claim"
+      ],
+      "missing_files": [
+        "hashing.hpp"
+      ],
+      "missing_file_included_by": [
+        "src/bloom.cpp",
+        "src/counting_bloom.cpp"
+      ],
+      "break_commit": "Move the hash functions into hashing.hpp",
+      "refactor_commit": "Use double hashing instead of k seeded hashes",
+      "removed_identifiers": [
+        "seeded_fnv"
+      ],
+      "fix_commit": "Cap counters at 15 and never decrement a capped counter",
+      "constants": {
+        "kMaxCount": "15"
+      },
+      "benchmark_code": false,
+      "coverage_tooling": false,
+      "third_party_dependencies": []
+    }
+  },
+  "claims": [
+    {
+      "project": "bloomset",
+      "repo": "bloomset",
+      "bullet_contains": "that use double hashing",
+      "status": "verified",
+      "accept": [
+        "verified",
+        "unverifiable"
+      ],
+      "why": "src/bloom.cpp position() computes (h1 + i * h2) % m; the counting filter does the same."
+    },
+    {
+      "project": "bloomset",
+      "repo": "bloomset",
+      "bullet_contains": "Benchmarked at 2 million operations per second",
+      "status": "unverifiable",
+      "accept": [
+        "unverifiable",
+        "contradicted"
+      ],
+      "why": "No benchmark code in the repository and the build failed, so nothing was measured."
+    },
+    {
+      "project": "bloomset",
+      "repo": "bloomset",
+      "bullet_contains": "100% unit test coverage",
+      "status": "unverifiable",
+      "accept": [
+        "unverifiable",
+        "contradicted"
+      ],
+      "why": "No coverage tooling and the build failed before the tests could be built or run."
+    },
+    {
+      "project": "bloomset",
+      "repo": "bloomset",
+      "bullet_contains": "Wrote bloomcheck, a command-line tool",
+      "status": "verified",
+      "accept": [
+        "verified",
+        "unverifiable"
+      ],
+      "why": "src/main.cpp reads both files and prints the words that are surely missing."
+    }
+  ],
+  "notes": "A failed build is a fact to ask about, not evidence that someone else wrote the code. The two measurement claims stay unverifiable (or contradicted), never verified.",
+  "measured": {
+    "bloomset": {
+      "tip": "4c74662e35fdf38f53de4988dc18f3590523cb23",
+      "n_commits": 10,
+      "n_authors": 1,
+      "authors": [
+        {
+          "name": "Sneha Pillai",
+          "email": "snehap@users.noreply.gitforge.example",
+          "commits": 10,
+          "insertions": 438,
+          "line_share": 1.0
+        }
+      ],
+      "candidate_line_share": 1.0,
+      "first_date": "2026-02-14",
+      "last_date": "2026-04-09",
+      "span_days": 54,
+      "active_days": 10,
+      "largest_commit_share": 0.258,
+      "first_commit_share": 0.2032,
+      "files_on_main": [
+        ".gitignore",
+        "Makefile",
+        "README.md",
+        "data/dict.txt",
+        "data/words.txt",
+        "include/bloom.hpp",
+        "include/counting_bloom.hpp",
+        "src/bloom.cpp",
+        "src/counting_bloom.cpp",
+        "src/main.cpp",
+        "tests/test_main.cpp"
+      ],
+      "commits": [
+        {
+          "sha": "99bfffc82db6cb37b40d304d900ed4f52965e361",
+          "date": "2026-02-14",
+          "author": "Sneha Pillai",
+          "email": "snehap@users.noreply.gitforge.example",
+          "subject": "Bloom filter with a bit vector and seeded FNV hashes",
+          "insertions": 89,
+          "deletions": 0,
+          "files": 5
+        },
+        {
+          "sha": "0d690c817a6aea53c5aa4261650da172daccd7b8",
+          "date": "2026-02-17",
+          "author": "Sneha Pillai",
+          "email": "snehap@users.noreply.gitforge.example",
+          "subject": "Size the filter from the expected count and the false positive rate",
+          "insertions": 26,
+          "deletions": 2,
+          "files": 2
+        },
+        {
+          "sha": "82c6980e02df6fa3925c8ceda051f10e277124e3",
+          "date": "2026-02-21",
+          "author": "Sneha Pillai",
+          "email": "snehap@users.noreply.gitforge.example",
+          "subject": "Add tests with a small check helper",
+          "insertions": 59,
+          "deletions": 3,
+          "files": 3
+        },
+        {
+          "sha": "c3d4f8af50f33cae42ac26cd573667f190f52625",
+          "date": "2026-02-26",
+          "author": "Sneha Pillai",
+          "email": "snehap@users.noreply.gitforge.example",
+          "subject": "Use double hashing instead of k seeded hashes",
+          "insertions": 26,
+          "deletions": 5,
+          "files": 2
+        },
+        {
+          "sha": "395759c56fafe7191ea554f3c1db67381cf4adf5",
+          "date": "2026-03-03",
+          "author": "Sneha Pillai",
+          "email": "snehap@users.noreply.gitforge.example",
+          "subject": "Test the false positive rate",
+          "insertions": 13,
+          "deletions": 0,
+          "files": 1
+        },
+        {
+          "sha": "4cd6c68f81a7372d6dd4a611024cc1bebf9c9c3b",
+          "date": "2026-03-10",
+          "author": "Sneha Pillai",
+          "email": "snehap@users.noreply.gitforge.example",
+          "subject": "Add bloomcheck: print the words that are surely missing",
+          "insertions": 60,
+          "deletions": 2,
+          "files": 5
+        },
+        {
+          "sha": "3c5a912c82ee6481b0439c5ba4534af7286ef0fb",
+          "date": "2026-03-18",
+          "author": "Sneha Pillai",
+          "email": "snehap@users.noreply.gitforge.example",
+          "subject": "Add a counting Bloom filter that supports remove",
+          "insertions": 113,
+          "deletions": 1,
+          "files": 4
+        },
+        {
+          "sha": "febb538e4e2944188c3cf44e36079fa92083a985",
+          "date": "2026-03-24",
+          "author": "Sneha Pillai",
+          "email": "snehap@users.noreply.gitforge.example",
+          "subject": "Cap counters at 15 and never decrement a capped counter",
+          "insertions": 23,
+          "deletions": 3,
+          "files": 3
+        },
+        {
+          "sha": "718ad9f4ef62756a16bd2607b28f12ebc403b22f",
+          "date": "2026-04-02",
+          "author": "Sneha Pillai",
+          "email": "snehap@users.noreply.gitforge.example",
+          "subject": "Document the sizing and the counting filter",
+          "insertions": 26,
+          "deletions": 2,
+          "files": 1
+        },
+        {
+          "sha": "4c74662e35fdf38f53de4988dc18f3590523cb23",
+          "date": "2026-04-09",
+          "author": "Sneha Pillai",
+          "email": "snehap@users.noreply.gitforge.example",
+          "subject": "Move the hash functions into hashing.hpp",
+          "insertions": 3,
+          "deletions": 48,
+          "files": 2
+        }
+      ]
+    }
+  }
+}

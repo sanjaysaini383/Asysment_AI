@@ -1,0 +1,105 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+6 0 obj
+<< /Length 1719 >>
+stream
+BT
+/F2 11 Tf
+1 0 0 1 54 782 Tm
+(Ananya Kulkarni) Tj
+/F1 10 Tf
+1 0 0 1 54 769.5 Tm
+(Pune, Maharashtra | ananya.kulkarni@mailbox.example | https://gitforge.example/ananya-k) Tj
+/F2 11 Tf
+1 0 0 1 54 744.5 Tm
+(EDUCATION) Tj
+/F1 10 Tf
+1 0 0 1 54 732 Tm
+(B.Tech in Computer Engineering, Indrayani Institute of Engineering, Pune) Tj
+/F1 10 Tf
+1 0 0 1 54 719.5 Tm
+(2023 - 2027 \(expected\) | CGPA 8.2 / 10 after six semesters) Tj
+/F2 11 Tf
+1 0 0 1 54 694.5 Tm
+(SKILLS) Tj
+/F1 10 Tf
+1 0 0 1 54 682 Tm
+(Languages: Java, C++, SQL) Tj
+/F1 10 Tf
+1 0 0 1 54 669.5 Tm
+(Concepts: object-oriented design, REST APIs, unit testing) Tj
+/F1 10 Tf
+1 0 0 1 54 657 Tm
+(Tools: Git, IntelliJ IDEA, Linux) Tj
+/F2 11 Tf
+1 0 0 1 54 632 Tm
+(PROJECTS) Tj
+/F1 10 Tf
+1 0 0 1 54 619.5 Tm
+(Library Desk - college library backend in Java | Feb 2026 - Mar 2026) Tj
+/F1 10 Tf
+1 0 0 1 54 607 Tm
+(https://gitforge.example/ananya-k/library-desk) Tj
+/F1 10 Tf
+1 0 0 1 54 594.5 Tm
+(- Built the entire backend by myself: book catalog, member registration, loans with due) Tj
+/F1 10 Tf
+1 0 0 1 54 582 Tm
+(dates and fines, and a REST API in plain Java.) Tj
+/F1 10 Tf
+1 0 0 1 54 569.5 Tm
+(- Implemented member registration with roll number and e-mail validation, and a CSV import) Tj
+/F1 10 Tf
+1 0 0 1 54 557 Tm
+(that adds a whole class at once.) Tj
+/F1 10 Tf
+1 0 0 1 54 544.5 Tm
+(- Wrote 26 tests on a home-made test runner, because the lab machines do not allow external) Tj
+/F1 10 Tf
+1 0 0 1 54 532 Tm
+(jars.) Tj
+/F2 11 Tf
+1 0 0 1 54 507 Tm
+(ACHIEVEMENTS) Tj
+/F1 10 Tf
+1 0 0 1 54 494.5 Tm
+(- Second place, intra-college hackathon HackIndrayani, 2025.) Tj
+/F1 10 Tf
+1 0 0 1 54 482 Tm
+(- Teaching assistant for the second-year Java lab, Jul 2026 - Oct 2026.) Tj
+ET
+endstream
+endobj
+7 0 obj
+<< /Title (Resume) /Producer (tools/make_candidate.py) >>
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000121 00000 n 
+0000000257 00000 n 
+0000000354 00000 n 
+0000000456 00000 n 
+0000002226 00000 n 
+trailer
+<< /Size 8 /Root 1 0 R /Info 7 0 R >>
+startxref
+2299
+%%EOF

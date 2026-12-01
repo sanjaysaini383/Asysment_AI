@@ -1,0 +1,246 @@
+{
+  "id": "syn_07",
+  "summary": "Two resume projects: a genuine Go repository with passing tests, and a second project with no link and no repository whose claims cannot be checked.",
+  "persona": "Explains the bit masks, why the cell with the fewest candidates is filled first, the change from plain backtracking and the conflicting-givens fix; about the survey project gives a plausible account that cannot be checked against anything.",
+  "authorship": "Author",
+  "verdict_without_interview": "Inconclusive",
+  "jd_vague": false,
+  "jd": {
+    "title": "Backend Engineering Intern (Go)",
+    "must": 4,
+    "nice": 2
+  },
+  "projects": [
+    {
+      "name": "Sudoku Solver",
+      "repo": "sudoku-go",
+      "url": "https://gitforge.example/pema-lhamo/sudoku-go",
+      "dates_text": "Mar 2026 - Apr 2026",
+      "bullets": 3,
+      "verdict": "Author"
+    },
+    {
+      "name": "Canteen Queue Survey",
+      "repo": null,
+      "url": null,
+      "dates_text": "Oct 2025",
+      "bullets": 2,
+      "verdict": "Inconclusive"
+    }
+  ],
+  "repos": {
+    "sudoku-go": {
+      "language": "go",
+      "build": "success",
+      "run_exit_code": 0,
+      "tests_total": 10,
+      "tests_failed": 0,
+      "tests_reported_as": "go test -v: one '--- PASS' line per test and 'ok' per package",
+      "bulk_import": false,
+      "team": false,
+      "suspicious": false,
+      "timeline": "consistent",
+      "candidate_author": "Pema Lhamo",
+      "candidate_email": "pema-lhamo@users.noreply.gitforge.example",
+      "candidate_handle": "pema-lhamo",
+      "negatives": [],
+      "refactor_commit": "Fill the cell with the fewest candidates first",
+      "removed_identifiers": [
+        "fitsAt"
+      ],
+      "fix_commit": "Make Solve refuse boards whose givens already conflict",
+      "constants": {
+        "allDigits": "0x3FE"
+      },
+      "manifests": [
+        "go.mod",
+        "Makefile"
+      ],
+      "third_party_dependencies": [],
+      "missing_files": []
+    }
+  },
+  "claims": [
+    {
+      "project": "Sudoku Solver",
+      "repo": "sudoku-go",
+      "bullet_contains": "combines constraint propagation with backtracking",
+      "status": "verified",
+      "accept": [
+        "verified",
+        "unverifiable"
+      ],
+      "why": "sudoku/solve.go search() fills the cell with the fewest candidates and undoes failed guesses."
+    },
+    {
+      "project": "Sudoku Solver",
+      "repo": "sudoku-go",
+      "bullet_contains": "as 9-bit masks",
+      "status": "verified",
+      "accept": [
+        "verified",
+        "unverifiable"
+      ],
+      "why": "sudoku/solve.go solver keeps rows, cols and boxes as [9]uint16 masks."
+    },
+    {
+      "project": "Sudoku Solver",
+      "repo": "sudoku-go",
+      "bullet_contains": "Wrote table-driven tests",
+      "status": "verified",
+      "accept": [
+        "verified",
+        "unverifiable"
+      ],
+      "why": "TestParseRejectsBadInput loops over a table of cases; go test -v reports every test PASS."
+    },
+    {
+      "project": "Canteen Queue Survey",
+      "repo": null,
+      "bullet_contains": "Analysed 240 survey responses",
+      "status": "unverifiable",
+      "accept": [
+        "unverifiable"
+      ],
+      "why": "No link and no repository for this project."
+    },
+    {
+      "project": "Canteen Queue Survey",
+      "repo": null,
+      "bullet_contains": "proposed a token system",
+      "status": "unverifiable",
+      "accept": [
+        "unverifiable"
+      ],
+      "why": "No link and no repository for this project."
+    }
+  ],
+  "notes": "The missing repository is not a negative signal: questions about the second project can only be judged from the answers, and its verdict stays Inconclusive. The overall verdict rests on the Go project.",
+  "measured": {
+    "sudoku-go": {
+      "tip": "8ce4250faa91af119187ef85f0fc81561aa2719a",
+      "n_commits": 9,
+      "n_authors": 1,
+      "authors": [
+        {
+          "name": "Pema Lhamo",
+          "email": "pema-lhamo@users.noreply.gitforge.example",
+          "commits": 9,
+          "insertions": 428,
+          "line_share": 1.0
+        }
+      ],
+      "candidate_line_share": 1.0,
+      "first_date": "2026-03-07",
+      "last_date": "2026-04-18",
+      "span_days": 42,
+      "active_days": 9,
+      "largest_commit_share": 0.2523,
+      "first_commit_share": 0.2523,
+      "files_on_main": [
+        ".gitignore",
+        "Makefile",
+        "README.md",
+        "go.mod",
+        "main.go",
+        "puzzles/easy.txt",
+        "sudoku/board.go",
+        "sudoku/board_test.go",
+        "sudoku/solve.go",
+        "sudoku/solve_test.go"
+      ],
+      "commits": [
+        {
+          "sha": "399029ff79c3425f2258d4dbe161711582fcd3bb",
+          "date": "2026-03-07",
+          "author": "Pema Lhamo",
+          "email": "pema-lhamo@users.noreply.gitforge.example",
+          "subject": "Parse puzzles from a line of 81 cells",
+          "insertions": 108,
+          "deletions": 0,
+          "files": 5
+        },
+        {
+          "sha": "6a4536f38d17330fed38066947c1359bd969eb3d",
+          "date": "2026-03-09",
+          "author": "Pema Lhamo",
+          "email": "pema-lhamo@users.noreply.gitforge.example",
+          "subject": "Check the givens for conflicts with a table of peers",
+          "insertions": 46,
+          "deletions": 0,
+          "files": 2
+        },
+        {
+          "sha": "cc0963adb81665d50b5ca390c4b168cedb0d6553",
+          "date": "2026-03-14",
+          "author": "Pema Lhamo",
+          "email": "pema-lhamo@users.noreply.gitforge.example",
+          "subject": "Solve with plain backtracking",
+          "insertions": 63,
+          "deletions": 0,
+          "files": 2
+        },
+        {
+          "sha": "f14a81148b44a4639754980059c60707a1ee7994",
+          "date": "2026-03-18",
+          "author": "Pema Lhamo",
+          "email": "pema-lhamo@users.noreply.gitforge.example",
+          "subject": "Fill the cell with the fewest candidates first",
+          "insertions": 80,
+          "deletions": 19,
+          "files": 2
+        },
+        {
+          "sha": "98900a3ede0c447a4ea545909cde8d45a9fb6a96",
+          "date": "2026-03-21",
+          "author": "Pema Lhamo",
+          "email": "pema-lhamo@users.noreply.gitforge.example",
+          "subject": "Add the command-line tool and a puzzle file",
+          "insertions": 65,
+          "deletions": 0,
+          "files": 3
+        },
+        {
+          "sha": "b1909bfd00c50c5b9738fd3ee3599d1fce88c7c8",
+          "date": "2026-03-28",
+          "author": "Pema Lhamo",
+          "email": "pema-lhamo@users.noreply.gitforge.example",
+          "subject": "Make Solve refuse boards whose givens already conflict",
+          "insertions": 11,
+          "deletions": 0,
+          "files": 2
+        },
+        {
+          "sha": "2a81c168e914f620cef2e906c20cedf2289eea2c",
+          "date": "2026-04-04",
+          "author": "Pema Lhamo",
+          "email": "pema-lhamo@users.noreply.gitforge.example",
+          "subject": "Skip comment lines and blank lines in puzzle files",
+          "insertions": 4,
+          "deletions": 2,
+          "files": 2
+        },
+        {
+          "sha": "940d66ce7cf8b5964ec189577360f946ee75d9a7",
+          "date": "2026-04-11",
+          "author": "Pema Lhamo",
+          "email": "pema-lhamo@users.noreply.gitforge.example",
+          "subject": "Table-driven tests for bad input and unsolvable puzzles",
+          "insertions": 28,
+          "deletions": 4,
+          "files": 2
+        },
+        {
+          "sha": "8ce4250faa91af119187ef85f0fc81561aa2719a",
+          "date": "2026-04-18",
+          "author": "Pema Lhamo",
+          "email": "pema-lhamo@users.noreply.gitforge.example",
+          "subject": "README: puzzle format and how the solver works",
+          "insertions": 23,
+          "deletions": 1,
+          "files": 1
+        }
+      ]
+    }
+  }
+}
