@@ -58,6 +58,8 @@ HISTORY_KINDS = ("history_fix", "history_change", "history_order")
 OWNERSHIP_HISTORY_KINDS = HISTORY_KINDS + ("team_part",)
 # Questions whose strong answer shows authorship (code understanding alone does not).
 PROOF_KINDS = ("history_fix", "history_change", "team_part")
+# Static repository signals that bear on authorship (others, such as a failing build, do not).
+AUTHORSHIP_NEGATIVES = ("bulk_import", "timeline_mismatch", "team_overclaim")
 OWNERSHIP_TYPE_KINDS = OWNERSHIP_HISTORY_KINDS + ("claim_probe", "contradiction_probe")
 
 _CODE_TYPES = ("code", "commit")
@@ -494,6 +496,10 @@ def _static_negatives(p: ProjectPrep, check) -> Tuple[List[str], List[Dict[str, 
     if p.repo is None:
         return labels, items
     negatives = (getattr(p.signals, "negatives", None) or []) if p.signals is not None else []
+    # Only signals about authorship count here. A failing build (for example a header that was never
+    # committed) is a code-quality concern shown in the brief and notes, not evidence that someone else
+    # wrote the code: counting it would risk accusing a genuine author.
+    negatives = [n for n in negatives if n in AUTHORSHIP_NEGATIVES]
     for negative in sorted(set(n for n in negatives if isinstance(n, str) and n.strip())):
         found = _negative_evidence(negative, p, check)
         if found:

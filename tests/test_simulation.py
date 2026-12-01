@@ -37,3 +37,9 @@ def test_no_free_pass_for_empty_or_generic_answers(results):
 def test_bulk_import_with_failed_answers_is_not_author():
     report, _turns = interview("syn_02", "generic", "copilot")
     assert outcome(report)["verdict"] == "Not Author"
+
+
+def test_failing_build_with_weak_answers_is_no_accusation():
+    # A build that fails (a header never committed) says nothing about who wrote the code.
+    report, _turns = interview("candidate_06", "generic", "copilot")
+    assert outcome(report)["verdict"] != "Not Author"
