@@ -78,6 +78,8 @@ define("generic_message_ratio", "Share of commits with a generic message (update
        "none (informational only)")
 define("author_name_match", "Author identity matched to the resume by name tokens or e-mail handle "
        "(used only to choose questions; a mismatch never lowers a verdict)", "all name tokens or the handle")
+define("build_failure_claim", "Failed build while the resume claims results that need a working build "
+       "(test counts, coverage, benchmark numbers)", "build status failure and at least one such claim")
 
 # ----------------------------------------------------------------------------------------- resume claims
 define("test_count_verified", "Measured tests / claimed tests at or above which a test-count claim is verified",
@@ -89,6 +91,15 @@ define("claim_term_coverage", "Share of a claim's specific terms found in the re
 # ------------------------------------------------------------------------------------------- relevance
 define("relevance_order", "Projects are ordered by the share of job requirement terms found in the repository "
        "(ordering only; every project is still verified)", "none (ordering only)")
+define("project_name_jaccard", "Word overlap (Jaccard) of a resume project name and a repository name from which "
+       "they are matched when no link matches", 0.5)
+define("relevance_must_weight", "Weight of a must-have requirement in a project's relevance score", 2)
+define("relevance_nice_weight", "Weight of a nice-to-have requirement in a project's relevance score", 1)
+define("relevance_min_commits", "Commits from which a repository shows a version-control requirement", 5)
+define("relevance_min_code_files", "Code files (in the named language) from which a repository shows a "
+       "programming requirement", 2)
+define("relevance_min_term_hits", "Concept or keyword terms of a requirement that must appear in a repository "
+       "(or in the project's claims) to show that requirement", 2)
 
 # --------------------------------------------------------------------------------------- answer judging
 define("fact_typo_tolerance", "Typos tolerated per matched term (edit distance)", "0 under 5 letters, 1 from 5, "
@@ -103,7 +114,70 @@ define("followup_max", "Follow-up questions allowed on one topic", 2)
 define("ai_only_min_questions", "Questions asked in AI-only mode before the interview may end", 4)
 define("ai_only_ownership_turns", "Ownership-relevant turns needed before an AI-only interview may end", 2)
 define("empty_streak_stop", "Consecutive empty or 'don't know' answers that end an AI-only interview", 3)
+define("area_well_covered_turns", "Strong turns after which an area's planned questions wait while another area "
+       "has no turn yet", 2)
+define("question_priority_contradiction_probe", "Question bank priority of a neutral question about a contradicted "
+       "resume claim", 0.95, "Set by hand from doc/PLAN.md section 6; orders questions only, never a verdict")
+define("question_priority_team_part", "Question bank priority of the question about the candidate's own part of a "
+       "team repository", 0.9, "Set by hand from doc/PLAN.md section 6; orders questions only, never a verdict")
+define("question_priority_history_fix", "Question bank priority of a question about a bug-fix commit", 0.9,
+       "Set by hand from doc/PLAN.md section 6 (history is the most AI-resistant); orders questions only")
+define("question_priority_history_fix_claim", "Question bank priority of a bug-fix question that matches a resume "
+       "bug-fix claim", 1.0, "Set by hand from doc/PLAN.md section 6; orders questions only, never a verdict")
+define("question_priority_history_change", "Question bank priority of a question about a commit that moved away "
+       "from an earlier approach", 0.85, "Set by hand from doc/PLAN.md section 6; orders questions only")
+define("question_priority_history_order", "Question bank priority of the question about what was written first",
+       0.4, "Set by hand from doc/PLAN.md section 6; orders questions only, never a verdict")
+define("question_priority_history_order_bulk", "Question bank priority of the question about what was written first "
+       "when the history is too short to show it (bulk import)", 0.9,
+       "Set by hand from doc/PLAN.md section 5 (a bulk import must be probed in the interview); orders questions only")
+define("question_priority_walkthrough", "Question bank priority of a walkthrough of a central function", 0.8,
+       "Set by hand from doc/PLAN.md section 6; orders questions only, never a verdict")
+define("question_priority_overview", "Question bank priority of the opening overview question", 0.75,
+       "Set by hand from doc/PLAN.md section 6; orders questions only, never a verdict")
+define("question_priority_requirement_must", "Question bank priority of a question about a must-have job "
+       "requirement", 0.75, "Set by hand from doc/PLAN.md section 6; orders questions only, never a verdict")
+define("question_priority_requirement_nice", "Question bank priority of a question about a nice-to-have job "
+       "requirement", 0.5, "Set by hand from doc/PLAN.md section 6; orders questions only, never a verdict")
+define("question_priority_adapt", "Question bank priority of a level-4 question (change a component under a new "
+       "constraint)", 0.7, "Set by hand from doc/PLAN.md section 6; orders questions only, never a verdict")
+define("question_priority_constant_why", "Question bank priority of a question about the value of a named constant",
+       0.7, "Set by hand from doc/PLAN.md section 6; orders questions only, never a verdict")
+define("question_priority_dependency_why", "Question bank priority of a question about the choice of a library",
+       0.65, "Set by hand from doc/PLAN.md section 6; orders questions only, never a verdict")
+define("question_priority_structure_why", "Question bank priority of a question about how a project is split into "
+       "parts", 0.6, "Set by hand from doc/PLAN.md section 6; orders questions only, never a verdict")
+define("question_priority_claim_probe", "Question bank priority of a question about a verified resume claim", 0.6,
+       "Set by hand from doc/PLAN.md section 6; orders questions only, never a verdict")
+define("question_priority_build_failure", "Question bank priority of a question about a failed build", 0.6,
+       "Set by hand from doc/PLAN.md section 6; orders questions only, never a verdict")
+define("question_project_weight_first", "Question bank priority multiplier for the most relevant project", 1.0,
+       "Set by hand: the most relevant project is asked about first (doc/PLAN.md section 6)")
+define("question_project_weight_second", "Question bank priority multiplier for the second most relevant project",
+       0.85, "Set by hand: the most relevant project is asked about first (doc/PLAN.md section 6)")
+define("question_project_weight_later", "Question bank priority multiplier for the third and later projects", 0.7,
+       "Set by hand: the most relevant project is asked about first (doc/PLAN.md section 6)")
+define("question_other_author_weight", "Question bank priority multiplier for a history question about a commit "
+       "made by another author", 0.7, "Set by hand: the candidate's own commits are the fairest history questions")
+define("question_fix_claim_overlap", "Specific terms a resume bug-fix claim must share with a fix commit (message, "
+       "changed files and functions) for the commit to count as that fix", 2, INITIAL)
+define("question_change_removed_identifiers", "Identifiers removed from main (gone from the final code) from which "
+       "a commit counts as a change of approach", 2, INITIAL)
+define("question_history_early_share", "Share of the earliest commits whose new code files count as written first",
+       0.25, INITIAL)
 
 # -------------------------------------------------------------------------------------------- verdicts
 define("author_min_positive", "Turns with correct project-specific knowledge needed for an Author verdict", 2)
 define("not_author_min_negative", "Independent strong negative signals needed for a Not Author verdict", 2)
+define("report_failed_ownership_min", "Weak or empty answers to ownership questions (history, team part, claim or "
+       "contradiction probes) that count as one negative signal and block an Author verdict", 2)
+define("report_author_history_min", "Strong history or team-part answers an Author verdict needs when the "
+       "repository has a static negative signal (bulk import, timeline, team, build or contradicted claim)", 1)
+define("report_design_understanding_level", "Understanding level credited by a strong design-reasoning answer", 2)
+define("report_job_keyword_overlap", "Requirement keywords a turn's matched facts or answer must share to count "
+       "toward that job requirement (keyword rule)", 2)
+define("report_evidence_rule", "Evidence a decided verdict or level needs after validation, otherwise it is "
+       "withdrawn (verdict Inconclusive, level lowered or null)",
+       "1 code, commit or build item and, once an answer was recorded, 1 answer quote",
+       "Harness rule: every verdict and level cites the code and the conversation (starter-kit/docs/REPORT_FORMAT.md)")
+define("rank_must_level", "Job-fit level at or above which a must-have requirement counts as met when ranking", 2)
