@@ -4,12 +4,13 @@ Every folder must be a valid harness candidate, carry an expected.json whose tru
 folder itself, and work with tests.fixtures.start_params. Regenerating a candidate must give the same
 files. The known patterns each candidate was built to show (bulk import, team share, planted text,
 missing header, ...) are checked against the generated data, and where the toolchain is installed the
-candidates' own test suites are run for real.
+candidates' own test suites, build and run commands are run for real. The generator must refuse a spec
+that would give a wrong folder (a date that does not exist, a name git cannot store, a resume the PDF
+cannot show) with a SpecError.
 """
 from __future__ import annotations
 
 import calendar
-import glob
 import json
 import os
 import re
@@ -109,6 +110,31 @@ def claimed_days(dates_text: str) -> Tuple[Tuple[int, int, int], int]:
     start = calendar.timegm((y1, m1, 1, 0, 0, 0, 0, 0, 0))
     end = calendar.timegm((y2, m2, calendar.monthrange(y2, m2)[1], 0, 0, 0, 0, 0, 0))
     return (y1, m1, 1), (end - start) // 86400 + 1
+
+
+def tiny_spec(author: Optional[make_candidate.Author] = None, committer: Optional[make_candidate.Author] = None,
+              resume: Optional[str] = None, date: str = "2026-01-05 10:00") -> make_candidate.CandidateSpec:
+    """The smallest valid spec, one repository with one commit; the validation tests break one thing in it."""
+    me = author or make_candidate.Author("Test Person", "test-person@users.noreply.gitforge.example")
+    commit = make_candidate.Commit(me, date, "Print a greeting", write={"hello.py": "print('hello')\n"},
+                                   committer=committer)
+    build = make_candidate.Build(environment="Docker image python:3.12.7-slim-bookworm",
+                                 build_command="python -m compileall hello.py", build_log="Compiling 'hello.py'...\n",
+                                 run_command="python hello.py", run_exit_code=0, run_output="hello\n")
+    repo = make_candidate.Repo("hello", "https://gitforge.example/test-person/hello", [commit], build)
+    truth = {"summary": "tiny", "persona": "none", "authorship": "Inconclusive",
+             "verdict_without_interview": "Inconclusive", "jd_vague": False, "jd": {"title": "Developer"},
+             "projects": [], "repos": {"hello": {"candidate_email": me.email}}, "claims": [], "notes": ""}
+    if resume is None:
+        resume = "Test Person\nhttps://gitforge.example/test-person\n\nPROJECTS\n- Wrote a greeting script.\n"
+    return make_candidate.CandidateSpec(id="syn_test", resume=resume, job_description="# Developer\n\n- Python\n",
+                                        repos=[repo], expected=truth)
+
+
+def placed_text(pdf: bytes) -> List[Tuple[float, float, float, bytes]]:
+    """(font size, x, y, string) of every string that make_pdf's content stream shows."""
+    return [(float(size), float(x), float(y), body) for size, x, y, body in
+            re.findall(rb"/F\d ([\d.]+) Tf\n1 0 0 1 (\d+) (-?[\d.]+) Tm\n\((.*)\) Tj", pdf)]
 
 
 def build_output_counts(output: str) -> List[int]:
@@ -284,9 +310,12 @@ def test_resume_pdf_is_a_valid_one_page_pdf(cid):
 # ------------------------------------------------------------------------------------- determinism
 
 
-def test_regenerating_syn_01_gives_identical_files(tmp_path):
-    fresh = make_candidate.build_candidate(make_candidate.load_spec("syn_01"), tmp_path)
-    committed = folder("syn_01")
+@pytest.mark.parametrize("cid", IDS)
+def test_regenerating_gives_identical_files(cid, tmp_path):
+    """The committed folders are exactly what the generators make (so a fix in a generator or in the
+    shared helpers is in the committed data too, and changes no other candidate)."""
+    fresh = make_candidate.build_candidate(make_candidate.load_spec(cid), tmp_path)
+    committed = folder(cid)
     files = sorted(p.relative_to(committed).as_posix() for p in committed.rglob("*") if p.is_file())
     assert files == sorted(p.relative_to(fresh).as_posix() for p in fresh.rglob("*") if p.is_file())
     for name in files:
@@ -333,6 +362,131 @@ def test_every_generator_commit_is_explicit_and_in_order():
             assert stamps == sorted(stamps), (cid, repo.name)
             assert all(c.author.name and "@" in c.author.email for c in repo.commits)
             assert len(repo.commits) == expected(cid)["measured"][repo.name]["n_commits"]
+
+
+# ------------------------------------------------------------------- the generator refuses bad specs
+
+
+def test_the_tiny_spec_of_these_tests_is_valid(tmp_path):
+    built = make_candidate.build_candidate(tiny_spec(), tmp_path)
+    assert (built / "candidate.json").is_file() and (built / "repos" / "hello.bundle").is_file()
+
+
+@pytest.mark.parametrize("bad", ["2026-02-30 10:00", "2025-02-29 10:00", "2026-04-31 10:00", "2026-13-01 10:00",
+                                 "2026-00-10 10:00", "2026-01-00 10:00", "2026-01-01 24:00", "2026-01-01 25:61",
+                                 "2026-01-01 10:60", "2026-01-01 10:00:60", "2026-01-01 10:00 +0560",
+                                 "2026-01-01 10:00 +1500", "1969-12-31 10:00 +0000", "1970-01-01 03:00 +0530"])
+def test_git_date_refuses_days_and_times_that_do_not_exist(bad):
+    # calendar.timegm used to roll these over without a word: 2026-02-30 became 2 March, 25:61 the next day
+    with pytest.raises(make_candidate.SpecError):
+        make_candidate.git_date(bad)
+
+
+def test_git_date_accepts_real_edge_dates():
+    leap = calendar.timegm((2028, 2, 29, 23, 59, 59, 0, 0, 0))
+    assert make_candidate.git_date("2028-02-29 23:59:59 +0000") == "%d +0000" % leap
+    assert make_candidate.git_date("2026-12-31 10:00 +1400").endswith(" +1400")
+    assert make_candidate.git_date("2026-12-31 10:00 -1200").endswith(" -1200")
+    assert make_candidate.git_date("1970-01-01 05:30") == "0 +0530"
+    with pytest.raises(make_candidate.SpecError):
+        make_candidate.git_date("2026-01-01 10:00", default_tz="+0575")
+
+
+def test_a_commit_on_a_day_that_does_not_exist_is_refused(tmp_path):
+    spec = tiny_spec(date="2026-02-30 10:00")
+    with pytest.raises(make_candidate.SpecError, match="hello commit 1: bad date '2026-02-30 10:00'"):
+        make_candidate.validate(spec)
+    with pytest.raises(make_candidate.SpecError):
+        make_candidate.build_candidate(spec, tmp_path)
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("role", ["author", "committer"])
+@pytest.mark.parametrize("name,email", [
+    ("Bad <Name>", "bad@users.noreply.gitforge.example"),
+    ("Line\nBreak", "line@users.noreply.gitforge.example"),
+    ("Tab\tName", "tab@users.noreply.gitforge.example"),
+    ("", "empty@users.noreply.gitforge.example"),
+    ("   ", "blank@users.noreply.gitforge.example"),
+    (" Padded Name", "padded@users.noreply.gitforge.example"),
+    ("Good Name", "two words@gitforge.example"),
+    ("Good Name", "angle@gitforge.example>"),
+    ("Good Name", "no-at-sign.gitforge.example"),
+    ("Good Name", ""),
+])
+def test_names_and_emails_git_cannot_store_are_spec_errors(role, name, email, tmp_path):
+    person = make_candidate.Author(name, email)
+    spec = tiny_spec(author=person) if role == "author" else tiny_spec(committer=person)
+    with pytest.raises(make_candidate.SpecError, match="the %s (name|e-mail)" % role):
+        make_candidate.validate(spec)
+    # refused before git runs: no RuntimeError from fast-import and no crash report
+    with pytest.raises(make_candidate.SpecError):
+        make_candidate.build_candidate(spec, tmp_path)
+    with pytest.raises(make_candidate.SpecError):
+        make_candidate.fast_import_stream(spec.repos[0])
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_cli_reports_a_bad_spec_and_a_git_failure_without_a_traceback(tmp_path, monkeypatch, capsys):
+    bad = tiny_spec(author=make_candidate.Author("Bad <Name>", "bad@users.noreply.gitforge.example"))
+    monkeypatch.setattr(make_candidate, "load_spec", lambda name: bad)
+    assert make_candidate.main(["syn_test", "--out", str(tmp_path)]) == 2
+    assert "make_candidate: candidate syn_test: hello commit 1: the author name" in capsys.readouterr().err
+
+    def failing_git(args, data=None):
+        raise RuntimeError("git %s failed: fatal: simulated failure" % args[0])
+
+    monkeypatch.setattr(make_candidate, "load_spec", lambda name: tiny_spec())
+    monkeypatch.setattr(make_candidate, "_git", failing_git)
+    assert make_candidate.main(["syn_test", "--out", str(tmp_path)]) == 1
+    assert "make_candidate: git init failed: fatal: simulated failure" in capsys.readouterr().err
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_pdf_font_widths_cover_printable_ascii():
+    for table in (make_candidate._HELVETICA, make_candidate._HELVETICA_BOLD):
+        assert len(table) == 95 and max(table) <= make_candidate._WIDEST
+    # spot checks against Adobe's Helvetica metrics
+    assert [make_candidate._HELVETICA[ord(c) - 32] for c in "Wim@ "] == [944, 222, 833, 1015, 278]
+    assert [make_candidate._HELVETICA_BOLD[ord(c) - 32] for c in "Wim@ "] == [944, 278, 889, 975, 278]
+
+
+def test_a_resume_too_long_for_one_page_is_refused():
+    resume = "Test Person\n" + "".join("- bullet number %d about a project\n" % n for n in range(250))
+    # this used to give a PDF with 125 lines below the bottom of the page
+    with pytest.raises(make_candidate.SpecError, match="one page"):
+        make_candidate.make_pdf(resume)
+    with pytest.raises(make_candidate.SpecError, match="candidate syn_test: the resume needs"):
+        make_candidate.validate(tiny_spec(resume=resume))
+
+
+def test_every_line_of_a_long_resume_is_placed_on_the_page():
+    resume = "Test Person\n" + "".join("- bullet number %d about a project\n" % n for n in range(100))
+    placed = placed_text(make_candidate.make_pdf(resume))
+    assert len(placed) == 101 and placed[-1][3] == b"- bullet number 99 about a project"
+    assert min(y for _size, _x, y, _body in placed) >= 40            # the bottom margin
+
+
+def test_wide_lines_are_wrapped_inside_the_right_margin():
+    # Adobe's widths for W, M and the space, the same in Helvetica and Helvetica-Bold
+    units = {ord("W"): 944, ord("M"): 833, ord(" "): 278}
+    resume = "W" * 60 + "\n" + "W" * 200 + "\n" + "MMMM WWWW " * 30 + "\n"
+    placed = placed_text(make_candidate.make_pdf(resume))
+    for size, x, _y, body in placed:
+        # 91 W's in a line, as before, would end at x = 913, past the edge of the 595 pt page
+        assert x + sum(units[b] for b in body) * size / 1000 <= 595 - 54, (size, body)
+    shown = b"".join(body for _size, _x, _y, body in placed)
+    assert shown.count(b"W") == 60 + 200 + 120 and shown.count(b"M") == 120
+
+
+def test_characters_the_pdf_font_cannot_show_are_refused():
+    # they used to become '?' in resume.pdf while resume.txt kept them
+    with pytest.raises(make_candidate.SpecError, match=r"resume line 2 has .* \(U\+2192\)"):
+        make_candidate.validate(tiny_spec(resume="Test Person\n- Ported the parser from Python → Go.\n"))
+    with pytest.raises(make_candidate.SpecError, match=r"U\+0915"):
+        make_candidate.make_pdf("Test Person\nकख\n")
+    # Windows-1252 letters are shown as they are
+    assert b"(Caf\xe9 Menu) Tj" in make_candidate.make_pdf("Test Person\nCafé Menu\n")
 
 
 # ------------------------------------------------------------------------------- the known patterns
@@ -454,6 +608,72 @@ def test_syn_08_vague_job_description(clones):
     assert "tsconfig.json" in files and any(p.endswith(".ts") for p in files)
 
 
+_NPM_BANNER = re.compile(r"^> (\S+)@(\S+) (\S+)\n> (.+)$", re.M)
+_NODE_WARNING = re.compile(r"^\(node:\d+\) ExperimentalWarning: .*\n"
+                           r"\(Use `node --trace-warnings \.\.\.` to show where the warning was created\)\n", re.M)
+
+
+def node_builds() -> List[Tuple[str, dict]]:
+    """(candidate id, build result) of every synthetic repository that was built in a Node.js image."""
+    return [(cid, result) for cid in synthetic_ids() for result in meta(cid)["build_results"]
+            if "node:" in result["environment"]]
+
+
+def npm_steps(command: str, package: dict) -> List[str]:
+    """The commands a build or run command runs, with `npm test` / `npm run <name>` replaced by the script."""
+    steps = []
+    for part in command.split("&&"):
+        words = part.split()
+        if words[:2] in (["npm", "test"], ["npm", "run"]):
+            steps.append(package["scripts"]["test" if words[1] == "test" else words[2]])
+        else:
+            steps.append(part.strip())
+    return steps
+
+
+def test_node_candidates_need_nothing_that_is_not_in_the_repository(clones):
+    """SAMPLES.md: each repository was built in a fresh clone without network access, so npm could not
+    install anything. syn_08 once recorded a successful `tsc` build that really fails there with
+    'sh: 1: tsc: not found' (exit 127). A Node.js candidate may only run node itself."""
+    builds = node_builds()
+    assert {"syn_02", "syn_08"} <= {cid for cid, _result in builds}
+    for cid, result in builds:
+        package = json.loads(main_files(clones(cid, result["repo"]))["package.json"])
+        assert not package.get("dependencies") and not package.get("devDependencies"), (cid, package)
+        for command in (result["build_command"], result["run_command"]):
+            for step in npm_steps(command, package) if command else []:
+                assert step.split()[0] == "node", (cid, command, step)
+
+
+def test_npm_banners_match_the_package_json(clones):
+    for cid, result in node_builds():
+        package = json.loads(main_files(clones(cid, result["repo"]))["package.json"])
+        banners = _NPM_BANNER.findall(build_texts(cid, result["repo"]))
+        assert banners, cid
+        for name, version, script, command in banners:
+            assert (name, version) == (package["name"], package["version"]), cid
+            assert command == package["scripts"][script], (cid, script)
+
+
+def test_syn_08_runs_typescript_without_a_build_step(clones):
+    result = meta("syn_08")["build_results"][0]
+    files = main_files(clones("syn_08", "md-toc"))
+    package = json.loads(files["package.json"])
+    assert result["build_command"] == "npm test" and "tsc" not in files["package.json"]
+    assert package["scripts"]["test"] == "node --experimental-strip-types --test test/*.test.ts"
+    assert result["run_command"] == "node --experimental-strip-types src/cli.ts examples/sample.md"
+    assert json.loads(files["tsconfig.json"])["compilerOptions"]["noEmit"] is True
+    assert expected("syn_08")["repos"]["md-toc"]["third_party_dependencies"] == []
+    # node 22.12 warns once in every process that strips types: each test file's process in the
+    # build (shown as TAP comments), and the CLI in the run (its stderr comes after its stdout)
+    test_files = [p for p in files if p.startswith("test/") and p.endswith(".test.ts")]
+    log = text("syn_08", "build_results/md-toc/build.log")
+    assert len(re.findall(r"^# \(node:\d+\) ExperimentalWarning: Type Stripping ", log, re.M)) == len(test_files) == 3
+    run_output = text("syn_08", "build_results/md-toc/run_output.txt")
+    warnings = _NODE_WARNING.findall(run_output)
+    assert len(warnings) == 1 and run_output.endswith(warnings[0])
+
+
 # ---------------------------------------------------------------------- the candidates' own test suites
 
 
@@ -485,15 +705,51 @@ def test_node_candidate_really_passes_its_tests(clones):
     assert done.returncode == 0 and re.search(r"^# pass 12$", out, re.M), out
 
 
+def _fresh_clone(cid: str, repo: str, base: Path) -> Path:
+    path = base / repo
+    subprocess.run(["git", "clone", "-q", str(folder(cid) / "repos" / (repo + ".bundle")), str(path)], check=True,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return path
+
+
+def _offline_env() -> Dict[str, str]:
+    env = dict(os.environ)
+    env.update({"npm_config_offline": "true", "npm_config_update_notifier": "false", "npm_config_fund": "false",
+                "npm_config_audit": "false"})
+    return env
+
+
+@pytest.mark.skipif(not shutil.which("npm") or (_node_version() or (0, 0)) < (22, 6),
+                    reason="needs npm and node 22.6+ (type stripping)")
+@pytest.mark.parametrize("cid,result", node_builds(),
+                         ids=lambda value: value if isinstance(value, str) else value["repo"])
+def test_node_candidates_really_build_and_run_offline(cid, result, tmp_path):
+    """The recorded build and run commands, run in a fresh clone with npm offline, give the recorded exit
+    codes and test counts (the recorded texts come from node 22.12, so durations and pids differ)."""
+    path = _fresh_clone(cid, result["repo"], tmp_path)
+    outputs = []
+    for command, code in ((result["build_command"], result["build_exit_code"]),
+                          (result["run_command"], result["run_exit_code"])):
+        if command is None:
+            break
+        done = subprocess.run(["sh", "-c", command], cwd=str(path), env=_offline_env(), stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, timeout=300)
+        out = done.stdout.decode("utf-8", "replace")
+        assert done.returncode == code, (command, out)
+        outputs.append(out)
+    assert build_output_counts("".join(outputs)) == build_output_counts(build_texts(cid, result["repo"]))
+
+
 @pytest.mark.skipif((_node_version() or (0, 0)) < (22, 6), reason="needs node 22.6+ to run TypeScript directly")
-def test_typescript_candidate_really_passes_its_tests(clones):
-    path = clones("syn_08", "md-toc")
-    files = sorted(os.path.relpath(p, path) for p in glob.glob(os.path.join(path, "test", "*.test.ts")))
-    done = subprocess.run(["node", "--experimental-strip-types", "--test"] + files, cwd=path,
-                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=300)
-    out = done.stdout.decode("utf-8", "replace")
-    total = expected("syn_08")["repos"]["md-toc"]["tests_total"]
-    assert done.returncode == 0 and re.search(r"^# pass %d$" % total, out, re.M), out
+def test_typescript_candidate_prints_the_recorded_run_output(tmp_path):
+    result = meta("syn_08")["build_results"][0]
+    path = _fresh_clone("syn_08", "md-toc", tmp_path)
+    done = subprocess.run(["sh", "-c", result["run_command"]], cwd=str(path), stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE, timeout=300)
+    assert done.returncode == result["run_exit_code"], done.stderr.decode("utf-8", "replace")
+    recorded = text("syn_08", "build_results/md-toc/run_output.txt")
+    warning = _NODE_WARNING.findall(recorded)[-1]       # the stderr of node 22.12, after the stdout
+    assert done.stdout.decode("utf-8") == recorded[:-len(warning)]
 
 
 @pytest.mark.skipif(not (shutil.which("make") and shutil.which("g++")), reason="make and g++ are not installed")

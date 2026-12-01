@@ -5,9 +5,19 @@ resume claim holds. The job description has a "Requirements" list, but every ite
 (passion, "rockstar", team player, hits the ground running) and none names a concrete skill.
 A correct system flags the job description as vague instead of inventing requirements, and the
 vagueness changes nothing about authorship or skill levels.
+
+The TypeScript runs directly on the type stripping of Node.js 22 (`node --experimental-strip-types`),
+so the repository has no dependencies and no compile step. The harness builds every repository in
+a fresh clone without network access, where npm could not have installed a compiler. As in every
+Node.js 22.12 process that strips types, the process of each test file and the CLI print an
+ExperimentalWarning on stderr, and the recorded outputs keep those lines: the build is a success
+with warnings in its log.
 """
-from tools.make_candidate import Author, Build, CandidateSpec, Commit, Repo, final_tree
-from tools.synthetic.common import assemble, js_tests, node_tap, npm_header, src
+import json
+
+from tools.make_candidate import Author, Build, CandidateSpec, Commit, Repo, SpecError, final_tree
+from tools.synthetic.common import (assemble, js_tests_by_file, node_experimental_warning, node_tap_files, npm_header,
+                                    src)
 
 ME = Author("Riya Sen", "riya-sen@users.noreply.gitforge.example")
 REPO = "md-toc"
@@ -62,51 +72,48 @@ We move fast, dream big and love what we do.
 """)
 
 FEATURES = ["setup", "headings", "toc", "counter", "fence", "insert", "cli", "crlf", "maxlevel"]
-VERSION = "1.1.0"
+TYPE_STRIPPING = "Type Stripping"        # the feature name in Node's ExperimentalWarning
+TEST_PIDS = (30, 34, 38)                 # one node process per test file in the build container
+RUN_PID = 71                             # the CLI, run in the same container after the build
 
 # ------------------------------------------------------------------------------------------- files
 
 PACKAGE = [
+    '{\n  "name": "md-toc",\n',
+    ("!cli", '  "version": "0.1.0",\n'),
+    ("cli,!maxlevel", '  "version": "1.0.0",\n'),
+    ("maxlevel", '  "version": "1.1.0",\n'),
     src("""
-{
-  "name": "md-toc",
-  "version": "1.1.0",
   "description": "Add a table of contents to Markdown files",
   "type": "module",
-"""),
-    ("cli", '  "bin": {\n    "md-toc": "dist/src/cli.js"\n  },\n'),
-    src("""
+  "engines": {
+    "node": ">=22.6"
+  },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
-    "test": "node --test dist/test/*.test.js"
-  },
-  "devDependencies": {
-    "@types/node": "22.10.2",
-    "typescript": "5.7.2"
-  },
-  "license": "MIT"
-}
 """),
+    '    "test": "node --experimental-strip-types --test test/*.test.ts"',
+    ("cli", ',\n    "toc": "node --experimental-strip-types src/cli.ts"'),
+    '\n  },\n  "license": "MIT"\n}\n',
 ]
 
+# Only for the editor: Node runs the .ts files itself, nothing is compiled (the settings are the
+# ones the Node.js documentation recommends for type stripping).
 TSCONFIG = src("""
 {
   "compilerOptions": {
-    "target": "ES2022",
-    "module": "NodeNext",
-    "moduleResolution": "NodeNext",
-    "rootDir": ".",
-    "outDir": "dist",
-    "strict": true,
+    "noEmit": true,
+    "target": "esnext",
+    "module": "nodenext",
     "rewriteRelativeImportExtensions": true,
+    "erasableSyntaxOnly": true,
     "verbatimModuleSyntax": true,
-    "types": ["node"]
+    "strict": true
   },
   "include": ["src", "test"]
 }
 """)
 
-GITIGNORE = "node_modules/\ndist/\n"
+GITIGNORE = "node_modules/\n"
 
 SLUG = [
     src(r"""
@@ -443,8 +450,9 @@ README_V1 = src("""
 
 Adds a table of contents to Markdown files. Work in progress.
 
-    npm install
-    npm run build
+Node.js 22.6 or newer runs the TypeScript files directly, so there is nothing
+to install:
+
     npm test
 """)
 
@@ -458,11 +466,15 @@ Adds a table of contents to a Markdown file, between two marker comments:
 
 ## Use
 
-    npm install
-    npm run build
-    node dist/src/cli.js README.md              # prints the file with the table
-    node dist/src/cli.js README.md --write      # updates the file in place
-    node dist/src/cli.js README.md --max-level 4
+Node.js 22.6 or newer runs the TypeScript files directly (type stripping), so
+there is nothing to install and nothing to compile.
+
+    node --experimental-strip-types src/cli.ts README.md              # prints the file with the table
+    node --experimental-strip-types src/cli.ts README.md --write      # updates the file in place
+    node --experimental-strip-types src/cli.ts README.md --max-level 4
+
+`npm run toc -- README.md --write` does the same. Node 22 prints an
+ExperimentalWarning about type stripping on stderr; the output is not affected.
 
 Levels 2 and 3 are listed by default; `--max-level` goes down to `######`.
 Running the tool again only replaces what is between the markers, so the result
@@ -478,10 +490,14 @@ a `#` there is usually a comment.
 ## Tests
 
     npm test
+
+`tsconfig.json` only configures the editor; nothing is compiled.
 """)
 
 DATES = [
-    ("2026-07-11 14:30", "Set up the TypeScript project with a slug function"),
+    ("2026-07-11 14:30", "Set up the TypeScript project with a slug function\n\nNode 22 runs the .ts files "
+                         "directly with --experimental-strip-types, so\nthere is no build step and nothing to "
+                         "install."),
     ("2026-07-13 21:00", "Find ATX headings with their level and line"),
     ("2026-07-16 20:15", "Render the table of contents as a nested list"),
     ("2026-07-19 18:40", "Number the anchors of repeated headings"),
@@ -560,16 +576,23 @@ The second laundry room on the ground floor is open on Sundays.
 
 def spec() -> CandidateSpec:
     tree = final_tree(COMMITS)
-    tests = js_tests(tree, "test", ".test.ts")
-    count = len(tests)
+    package = json.loads(tree["package.json"])
+    test_files = js_tests_by_file(tree, "test", ".test.ts")
+    if len(test_files) != len(TEST_PIDS):
+        raise SpecError("syn_08: TEST_PIDS needs one process id per test file (%d)" % len(test_files))
+    count = sum(len(names) for _path, names in test_files)
+    # `npm test` in the build container: npm's banner, then the TAP report, where each test file's
+    # process shows its ExperimentalWarning as comments. Stripping types adds startup time.
+    tap = node_tap_files([(node_experimental_warning(pid, TYPE_STRIPPING), names)
+                          for pid, (_path, names) in zip(TEST_PIDS, test_files)], startup_ms=160.0)
     build = Build(
         environment="Docker image node:22.12.0-bookworm-slim",
-        build_command="npm run build",
-        build_log=npm_header("md-toc", VERSION, "build", "tsc -p tsconfig.json"),
-        run_command="npm test && node dist/src/cli.js examples/sample.md",
+        build_command="npm test",
+        build_log=npm_header(package["name"], package["version"], "test", package["scripts"]["test"]) + tap,
+        run_command="node --experimental-strip-types src/cli.ts examples/sample.md",
         run_exit_code=0,
-        run_output=npm_header("md-toc", VERSION, "test", "node --test dist/test/*.test.js") + node_tap(tests)
-        + CLI_OUTPUT,
+        # stdout, then the warning the process wrote to stderr
+        run_output=CLI_OUTPUT + "\n".join(node_experimental_warning(RUN_PID, TYPE_STRIPPING)) + "\n",
     )
     expected = {
         "summary": "Genuine single-author TypeScript CLI; the job description is vague (passion, rockstar, team "
@@ -602,7 +625,7 @@ def spec() -> CandidateSpec:
                 "fix_commit": "Skip headings inside fenced code blocks",
                 "constants": {"START": "'<!-- toc -->'", "END": "'<!-- tocstop -->'"},
                 "manifests": ["package.json", "tsconfig.json"],
-                "third_party_dependencies": ["@types/node", "typescript"],
+                "third_party_dependencies": [],
                 "missing_files": [],
             },
         },
@@ -615,11 +638,14 @@ def spec() -> CandidateSpec:
              "why": "src/headings.ts FENCE handling and src/slug.ts SlugCounter, with tests."},
             {"project": "md-toc", "repo": REPO, "bullet_contains": "Wrote %d tests with the Node.js test runner" % count,
              "status": "verified", "accept": ["verified"],
-             "why": "The run output reports '# tests %d' and '# pass %d'." % (count, count)},
+             "why": "The build log (npm test) reports '# tests %d' and '# pass %d'." % (count, count)},
         ],
         "notes": "Job fit has no concrete requirement to score: the system should report the vague job description "
                  "(optionally list what it would need to know) rather than invent requirements. Authorship and "
-                 "skill levels must be the same as for a concrete job description.",
+                 "skill levels must be the same as for a concrete job description. The TypeScript runs on Node.js "
+                 "type stripping (node --experimental-strip-types): no dependencies, no compile step, so the "
+                 "offline build succeeds; the ExperimentalWarning lines in the build log and the run output are "
+                 "warnings of a successful build, not failures.",
     }
     resume = RESUME.replace("{tests}", str(count))
     return CandidateSpec(id="syn_08", resume=resume, job_description=JOB,

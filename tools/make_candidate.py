@@ -27,6 +27,11 @@ A commit is an author, a date, a message and the file changes it makes: `write` 
 `edit` (exact replacements, each old text must occur exactly once), `append` and `delete`.
 Dates are written "YYYY-MM-DD HH:MM" with an optional "+HHMM" offset (default +0530).
 
+`validate` (run by `build_candidate` before anything is written) raises SpecError for whatever
+would give a wrong or broken folder instead of letting it through: a day or time that does not
+exist (2026-02-30 is not moved to March), a name or e-mail git cannot store, a resume that does not
+fit on one PDF page or holds a character the PDF font lacks, an edit that does not apply, ...
+
 Determinism: commits are written with `git fast-import` from explicit authors, committers, dates
 and file contents, so commit ids are identical on every run and every machine. Text files are
 written byte for byte (UTF-8, LF). The PDF holds no dates or ids. Bundles are packed with one
@@ -222,7 +227,12 @@ def final_tree(commits: Sequence[Commit]) -> Dict[str, str]:
 
 
 def git_date(text: str, default_tz: str = DEFAULT_TZ) -> str:
-    """'2026-01-05 21:14' (+ optional '+0530') -> git raw date '1767627840 +0530'. No clock involved."""
+    """'2026-01-05 21:14' (+ optional '+0530') -> git raw date '1767627840 +0530'. No clock involved.
+
+    Raises SpecError for any other format and for a day, time or offset that does not exist
+    (2026-02-30, 25:61, +0575): calendar.timegm would roll those over into another date without
+    a word, and the commit dates are the ground truth of the timeline checks.
+    """
     match = _DATE.fullmatch(text.strip())
     if not match:
         raise SpecError("bad date %r: write YYYY-MM-DD HH:MM with an optional +HHMM offset" % text)
@@ -235,9 +245,19 @@ def git_date(text: str, default_tz: str = DEFAULT_TZ) -> str:
         if not tz:
             raise SpecError("bad default time zone %r" % default_tz)
         sign, off_h, off_m = tz.group(1), int(tz.group(2)), int(tz.group(3))
+    if year < 1970:
+        raise SpecError("bad date %r: git cannot store dates before 1970" % text)
+    if not (1 <= month <= 12 and 1 <= day <= calendar.monthrange(year, month)[1]):
+        raise SpecError("bad date %r: there is no such day" % text)
+    if not (hour < 24 and minute < 60 and second < 60):
+        raise SpecError("bad date %r: there is no such time of day" % text)
+    if off_m >= 60 or off_h * 100 + off_m > 1400:      # git refuses offsets beyond +-1400
+        raise SpecError("bad date %r: %s%02d%02d is not a time zone offset" % (text, sign, off_h, off_m))
     offset = (off_h * 60 + off_m) * 60 * (1 if sign == "+" else -1)
-    local = calendar.timegm((year, month, day, hour, minute, second, 0, 0, 0))
-    return "%d %s%02d%02d" % (local - offset, sign, off_h, off_m)
+    stamp = calendar.timegm((year, month, day, hour, minute, second, 0, 0, 0)) - offset
+    if stamp < 0:
+        raise SpecError("bad date %r: git cannot store a time before 1970-01-01 00:00 UTC" % text)
+    return "%d %s%02d%02d" % (stamp, sign, off_h, off_m)
 
 
 # --------------------------------------------------------------------------------------------- git
@@ -263,6 +283,28 @@ def _git(args: List[str], data: Optional[bytes] = None) -> bytes:
     return done.stdout
 
 
+_BAD_NAME = re.compile(r"[<>\x00-\x1f\x7f]")
+_EMAIL = re.compile(r"[^<>\s@\x00-\x1f\x7f]+@[^<>\s@\x00-\x1f\x7f]+")
+
+
+def check_person(person: Author, role: str, where: str) -> None:
+    """Raise SpecError for a name or e-mail that git cannot store as written.
+
+    '<', '>' or a line break would break the fast-import stream (git then fails with a RuntimeError
+    and a crash report), and `git commit` itself never writes an empty name or one with spaces at
+    either end, so neither can appear in a genuine history.
+    """
+    name, email = person.name, person.email
+    if not name.strip():
+        raise SpecError("%s: the %s name is empty" % (where, role))
+    if name != name.strip() or _BAD_NAME.search(name):
+        raise SpecError("%s: the %s name %r must not hold '<', '>', control characters or spaces at either end"
+                        % (where, role, name))
+    if not _EMAIL.fullmatch(email):
+        raise SpecError("%s: the %s e-mail %r must look like user@host, without spaces, '<' or '>'"
+                        % (where, role, email))
+
+
 def _clean_message(message: str) -> str:
     """What `git commit` stores: trailing spaces and outer blank lines removed, one final newline."""
     lines = [line.rstrip() for line in message.strip("\n").split("\n")]
@@ -282,6 +324,8 @@ def fast_import_stream(repo: Repo) -> bytes:
             raise SpecError("%s: commit %d leaves the repository empty" % (repo.name, index))
         author = commit.author
         committer = commit.committer or author
+        check_person(author, "author", "%s: commit %d" % (repo.name, index))
+        check_person(committer, "committer", "%s: commit %d" % (repo.name, index))
         message = _clean_message(commit.message).encode("utf-8")
         out += b"commit refs/heads/main\n"
         out += b"mark :%d\n" % index
@@ -380,8 +424,34 @@ def measure(git_dir: Path, candidate_email: Optional[str] = None) -> Dict[str, A
 # --------------------------------------------------------------------------------------------- PDF
 
 
+MIN_PDF_FONT_SIZE = 5.0
+
+# Advance widths of the printable ASCII characters 32..126 in Helvetica and Helvetica-Bold, in
+# 1/1000 em, from Adobe's font metrics (AFM) of the standard PDF fonts, as WinAnsiEncoding maps
+# them (39 is quotesingle, 96 is grave). Any other Windows-1252 character counts as _WIDEST, the
+# widest glyph of both fonts ('@'), so a measured line is never narrower than the real one.
+_HELVETICA = tuple(int(w) for w in """
+278 278 355 556 556 889 667 191 333 333 389 584 278 333 278 278 556 556 556 556 556 556 556 556 556 556
+278 278 584 584 584 556 1015 667 667 722 722 667 611 778 722 278 500 667 556 833 722 778 667 778 722 667
+611 722 667 944 667 667 611 278 278 278 469 556 333 556 556 500 556 556 278 556 556 222 222 500 222 833
+556 556 556 556 333 500 278 556 500 722 500 500 500 334 260 334 584
+""".split())
+_HELVETICA_BOLD = tuple(int(w) for w in """
+278 333 474 556 556 889 722 238 333 333 389 584 278 333 278 278 556 556 556 556 556 556 556 556 556 556
+333 333 584 584 584 611 975 722 722 722 722 667 611 778 722 278 556 722 611 833 722 778 667 778 722 667
+611 722 667 944 667 667 611 333 278 333 584 556 333 556 611 556 611 556 333 611 611 278 278 556 278 889
+611 611 611 611 389 556 333 611 556 778 556 556 500 389 280 389 584
+""".split())
+_WIDEST = 1015
+
+
 def _pdf_escape(text: str) -> bytes:
-    data = text.encode("cp1252", "replace")
+    try:
+        data = text.encode("cp1252")
+    except UnicodeEncodeError as exc:
+        bad = text[exc.start]
+        raise SpecError("the PDF font (WinAnsiEncoding) cannot show %r (U+%04X); write it in plain text"
+                        % (bad, ord(bad)))
     return data.replace(b"\\", b"\\\\").replace(b"(", b"\\(").replace(b")", b"\\)")
 
 
@@ -390,26 +460,48 @@ def _pdf_number(value: float) -> str:
     return text or "0"
 
 
+def _text_width(text: str, size: float, bold: bool) -> float:
+    """Width in points of `text` set in Helvetica (or Helvetica-Bold) at `size`."""
+    table = _HELVETICA_BOLD if bold else _HELVETICA
+    return sum(table[ord(ch) - 32] if 32 <= ord(ch) <= 126 else _WIDEST for ch in text) * size / 1000.0
+
+
+def _wrap(line: str, chars: int, room: float, size: float, bold: bool) -> List[str]:
+    """textwrap's pieces of at most `chars` characters, narrowed until every piece fits in `room` points."""
+    while True:
+        pieces = textwrap.wrap(line, chars, break_long_words=True, break_on_hyphens=False) or [""]
+        if chars <= 1 or all(_text_width(piece, size, bold) <= room for piece in pieces):
+            return pieces
+        chars -= 1
+
+
 def make_pdf(text: str, title: str = "Resume") -> bytes:
     """A minimal valid one-page A4 PDF that shows `text` in Helvetica. Deterministic: no dates, no ids.
 
-    The first line and the upper-case section titles are set in bold. Long lines are wrapped and
-    the font size shrinks until everything fits on the page.
+    The first line and the upper-case section titles are set in bold. Long lines are wrapped by the
+    real glyph widths, so no line runs past the right margin, and the font size shrinks (down to
+    MIN_PDF_FONT_SIZE) until every line fits above the bottom margin. resume.pdf must show the
+    same text as resume.txt, so a text that still does not fit, or that holds a character the
+    font's encoding (Windows-1252) lacks, raises SpecError instead of being cut or garbled.
     """
     width, height, margin_x, top, bottom = 595, 842, 54, 60, 40
+    room = width - 2 * margin_x
     source = text.rstrip("\n").split("\n")
     size = 10.0
     lines: List[Tuple[str, bool]] = []
     while True:
         leading = size * 1.25
-        max_chars = max(20, int((width - 2 * margin_x) / (size * 0.53)))
+        max_chars = max(20, int(room / (size * 0.53)))
         lines = []
         for index, line in enumerate(source):
             bold = index == 0 or (line.strip().isupper() and len(line.strip()) <= 40)
-            pieces = textwrap.wrap(line, max_chars, break_long_words=True, break_on_hyphens=False) or [""]
+            pieces = _wrap(line, max_chars, room, size + (1 if bold else 0), bold)
             lines.extend((piece, bold) for piece in pieces)
-        if len(lines) * leading <= height - top - bottom or size <= 5:
+        if len(lines) * leading <= height - top - bottom:
             break
+        if size <= MIN_PDF_FONT_SIZE:
+            raise SpecError("the resume needs %d lines, but one page holds %d even at %g pt; shorten it"
+                            % (len(lines), int((height - top - bottom) // leading), size))
         size -= 0.5
     ops = [b"BT"]
     y = height - top
@@ -457,6 +549,18 @@ def validate(spec: CandidateSpec) -> None:
         raise SpecError("%s: the id must be letters, digits, '_' and '-'" % where)
     if not spec.resume.strip() or not spec.job_description.strip():
         raise SpecError("%s: the resume and the job description must not be empty" % where)
+    for number, line in enumerate(spec.resume.split("\n"), 1):
+        try:
+            line.encode("cp1252")
+        except UnicodeEncodeError as exc:
+            bad = line[exc.start]
+            raise SpecError("%s: resume line %d has %r (U+%04X), which resume.pdf cannot show (its font has "
+                            "the Windows-1252 characters only); write it in plain text"
+                            % (where, number, bad, ord(bad)))
+    try:
+        make_pdf(spec.resume)
+    except SpecError as exc:
+        raise SpecError("%s: %s" % (where, exc))
     names = [r.name for r in spec.repos]
     if len(set(names)) != len(names):
         raise SpecError("%s: repository names must be unique" % where)
@@ -473,10 +577,17 @@ def validate(spec: CandidateSpec) -> None:
             raise SpecError("%s: %s failed to build, so its run fields must be None" % (where, repo.name))
         if not (b.environment.strip() and b.build_command.strip()):
             raise SpecError("%s: %s needs an environment and a build command" % (where, repo.name))
-        for commit in repo.commits:
-            git_date(commit.date)
-            if commit.commit_date:
-                git_date(commit.commit_date)
+        for index, commit in enumerate(repo.commits, 1):
+            at = "%s: %s commit %d" % (where, repo.name, index)
+            check_person(commit.author, "author", at)
+            if commit.committer is not None:
+                check_person(commit.committer, "committer", at)
+            try:
+                git_date(commit.date)
+                if commit.commit_date:
+                    git_date(commit.commit_date)
+            except SpecError as exc:
+                raise SpecError("%s: %s" % (at, exc))
             if not commit.subject:
                 raise SpecError("%s: %s has a commit without a message" % (where, repo.name))
         final_tree(repo.commits)
@@ -651,6 +762,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         except SpecError as exc:
             print("make_candidate: %s" % exc, file=sys.stderr)
             return 2
+        except RuntimeError as exc:          # a git command failed; its stderr is in the message
+            print("make_candidate: %s" % exc, file=sys.stderr)
+            return 1
         print("built %s" % folder, flush=True)
         built.append(folder)
     return harness_check(built) if args.check else 0

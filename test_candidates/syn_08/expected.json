@@ -43,10 +43,7 @@
         "package.json",
         "tsconfig.json"
       ],
-      "third_party_dependencies": [
-        "@types/node",
-        "typescript"
-      ],
+      "third_party_dependencies": [],
       "missing_files": []
     }
   },
@@ -81,13 +78,13 @@
       "accept": [
         "verified"
       ],
-      "why": "The run output reports '# tests 14' and '# pass 14'."
+      "why": "The build log (npm test) reports '# tests 14' and '# pass 14'."
     }
   ],
-  "notes": "Job fit has no concrete requirement to score: the system should report the vague job description (optionally list what it would need to know) rather than invent requirements. Authorship and skill levels must be the same as for a concrete job description.",
+  "notes": "Job fit has no concrete requirement to score: the system should report the vague job description (optionally list what it would need to know) rather than invent requirements. Authorship and skill levels must be the same as for a concrete job description. The TypeScript runs on Node.js type stripping (node --experimental-strip-types): no dependencies, no compile step, so the offline build succeeds; the ExperimentalWarning lines in the build log and the run output are warnings of a successful build, not failures.",
   "measured": {
     "md-toc": {
-      "tip": "f3a97854cf8c3a537fa56d5eeab48625d534480e",
+      "tip": "050f8f1bcc23e79f5f7f593a9df97912c1c36e60",
       "n_commits": 9,
       "n_authors": 1,
       "authors": [
@@ -95,7 +92,7 @@
           "name": "Riya Sen",
           "email": "riya-sen@users.noreply.gitforge.example",
           "commits": 9,
-          "insertions": 326,
+          "insertions": 330,
           "line_share": 1.0
         }
       ],
@@ -104,8 +101,8 @@
       "last_date": "2026-08-09",
       "span_days": 29,
       "active_days": 9,
-      "largest_commit_share": 0.1933,
-      "first_commit_share": 0.1933,
+      "largest_commit_share": 0.1788,
+      "first_commit_share": 0.1788,
       "files_on_main": [
         ".gitignore",
         "README.md",
@@ -122,17 +119,17 @@
       ],
       "commits": [
         {
-          "sha": "dbd387573f5fc720e5a6b7de528555dbee4c6ea4",
+          "sha": "7d2e44473cbd7b163d78596af708bb2a1505f70f",
           "date": "2026-07-11",
           "author": "Riya Sen",
           "email": "riya-sen@users.noreply.gitforge.example",
           "subject": "Set up the TypeScript project with a slug function",
-          "insertions": 63,
+          "insertions": 59,
           "deletions": 0,
           "files": 6
         },
         {
-          "sha": "e15cff94e89afcf1621bcbd4ceaa1cb9ce31d03b",
+          "sha": "9884cfe811514bfebc4345acc4b8151579a22862",
           "date": "2026-07-13",
           "author": "Riya Sen",
           "email": "riya-sen@users.noreply.gitforge.example",
@@ -142,7 +139,7 @@
           "files": 2
         },
         {
-          "sha": "df443565da47d39bb3d432bf4067f223056a529e",
+          "sha": "03aadf5e76c6f8262dd7894a813b90a50e8a7d96",
           "date": "2026-07-16",
           "author": "Riya Sen",
           "email": "riya-sen@users.noreply.gitforge.example",
@@ -152,7 +149,7 @@
           "files": 2
         },
         {
-          "sha": "121b41706c3490e12dd268297a3e8f98c32267f3",
+          "sha": "e20825ebf77d03e2ae5020af116ef7dfe1ad1f95",
           "date": "2026-07-19",
           "author": "Riya Sen",
           "email": "riya-sen@users.noreply.gitforge.example",
@@ -162,7 +159,7 @@
           "files": 3
         },
         {
-          "sha": "13cbee20598f5c501a625ef150752ebf7ec12f44",
+          "sha": "48f782af0c9440e81639ec2868a2c21ea5592731",
           "date": "2026-07-23",
           "author": "Riya Sen",
           "email": "riya-sen@users.noreply.gitforge.example",
@@ -172,7 +169,7 @@
           "files": 2
         },
         {
-          "sha": "48099786accd14442c70e8322583a5e0e9b55571",
+          "sha": "807c7a3ef8391fac61e932fc261f978fb71d780e",
           "date": "2026-07-27",
           "author": "Riya Sen",
           "email": "riya-sen@users.noreply.gitforge.example",
@@ -182,17 +179,17 @@
           "files": 2
         },
         {
-          "sha": "a0b3ed2e3ef48c1866dd3ee38c8cbf1a74686d5b",
+          "sha": "4cc49d9960d5a5adef5a3e68e1f66e38aa932860",
           "date": "2026-07-31",
           "author": "Riya Sen",
           "email": "riya-sen@users.noreply.gitforge.example",
           "subject": "Add the command-line tool and an example",
           "insertions": 57,
-          "deletions": 0,
+          "deletions": 2,
           "files": 3
         },
         {
-          "sha": "2c49f079ef702938b94127b8430ce6fbbcb06249",
+          "sha": "1af1c47c857201cb1191686597fc687438589c8e",
           "date": "2026-08-04",
           "author": "Riya Sen",
           "email": "riya-sen@users.noreply.gitforge.example",
@@ -202,14 +199,14 @@
           "files": 4
         },
         {
-          "sha": "f3a97854cf8c3a537fa56d5eeab48625d534480e",
+          "sha": "050f8f1bcc23e79f5f7f593a9df97912c1c36e60",
           "date": "2026-08-09",
           "author": "Riya Sen",
           "email": "riya-sen@users.noreply.gitforge.example",
           "subject": "Add --max-level and document the options",
-          "insertions": 30,
-          "deletions": 3,
-          "files": 2
+          "insertions": 38,
+          "deletions": 6,
+          "files": 3
         }
       ]
     }

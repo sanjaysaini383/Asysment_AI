@@ -5,6 +5,10 @@ produced in the exact formats of the real tools (unittest, compileall, npm, the 
 runner in TAP mode, `go test -v`) from the tests that really exist in a generator's final tree,
 so a log can never disagree with the code. Durations are fixed numbers derived from test names
 (no clock, no randomness).
+
+The recorded outputs are what the commands print in the build environment (SAMPLES.md): a fresh
+clone, built without network access, so a repository cannot use anything it would first have to
+download. Like the samples, an output holds the command's stdout followed by its stderr.
 """
 from __future__ import annotations
 
@@ -134,29 +138,57 @@ def npm_header(package: str, version: str, script: str, command: str) -> str:
     return "\n> %s@%s %s\n> %s\n\n" % (package, version, script, command)
 
 
-def js_tests(tree: Dict[str, str], folder: str = "test", suffix: str = ".test.js") -> List[str]:
-    """Names of test('...') / it('...') calls in folder/*<suffix>, files in name order."""
-    names: List[str] = []
+def js_tests_by_file(tree: Dict[str, str], folder: str = "test", suffix: str = ".test.js"
+                     ) -> List[Tuple[str, List[str]]]:
+    """(path, names of its test('...') / it('...') calls) for every folder/*<suffix>, in name order
+    (the order of a shell glob such as test/*.test.js in the C locale)."""
+    out: List[Tuple[str, List[str]]] = []
     prefix = folder.rstrip("/") + "/"
     for path in sorted(tree):
         if path.startswith(prefix) and path.endswith(suffix) and "/" not in path[len(prefix):]:
-            names.extend(match.group(2) for match in _JS_TEST.finditer(tree[path]))
-    return names
+            out.append((path, [match.group(2) for match in _JS_TEST.finditer(tree[path])]))
+    return out
 
 
-def node_tap(names: Sequence[str]) -> str:
-    """TAP output of `node --test` (Node.js 22, not a terminal) when every test passes."""
+def js_tests(tree: Dict[str, str], folder: str = "test", suffix: str = ".test.js") -> List[str]:
+    """Names of test('...') / it('...') calls in folder/*<suffix>, files in name order."""
+    return [name for _path, names in js_tests_by_file(tree, folder, suffix) for name in names]
+
+
+def node_experimental_warning(pid: int, feature: str) -> List[str]:
+    """The two lines Node.js 22 writes to stderr the first time a process uses an experimental feature."""
+    return ["(node:%d) ExperimentalWarning: %s is an experimental feature and might change at any time"
+            % (pid, feature),
+            "(Use `node --trace-warnings ...` to show where the warning was created)"]
+
+
+def node_tap_files(files: Sequence[Tuple[Sequence[str], Sequence[str]]], startup_ms: float = 40.0) -> str:
+    """TAP output of `node --test` (Node.js 22, not a terminal) over test files whose tests all pass.
+
+    `files`: (stderr lines, test names) per test file, in run order. The runner starts one process
+    per file and reports what that process wrote to stderr as '# ' comments ahead of its tests.
+    `startup_ms` is the part of the total duration that is not spent in tests.
+    """
     out = ["TAP version 13"]
-    total = 40.0
-    for number, name in enumerate(names, 1):
-        ms = stable_ms(name, 0.1, 4.0)
-        total += ms + 3.0
-        out += ["# Subtest: %s" % name, "ok %d - %s" % (number, name), "  ---", "  duration_ms: %s" % _ms_text(ms),
-                "  ..."]
+    total = startup_ms
+    names: List[str] = []
+    for stderr, tests in files:
+        out += ["# " + line for line in stderr if line]
+        for name in tests:
+            names.append(name)
+            ms = stable_ms(name, 0.1, 4.0)
+            total += ms + 3.0
+            out += ["# Subtest: %s" % name, "ok %d - %s" % (len(names), name), "  ---",
+                    "  duration_ms: %s" % _ms_text(ms), "  ..."]
     count = len(names)
     out += ["1..%d" % count, "# tests %d" % count, "# suites 0", "# pass %d" % count, "# fail 0", "# cancelled 0",
             "# skipped 0", "# todo 0", "# duration_ms %s" % _ms_text(total + stable_ms("|".join(names), 10, 60))]
     return "\n".join(out) + "\n"
+
+
+def node_tap(names: Sequence[str], startup_ms: float = 40.0) -> str:
+    """TAP output of `node --test` (Node.js 22, not a terminal) when every test passes."""
+    return node_tap_files([((), names)], startup_ms)
 
 
 # ----------------------------------------------------------------------------------------------- Go

@@ -17,10 +17,10 @@
       "repo": "md-toc",
       "status": "success",
       "environment": "Docker image node:22.12.0-bookworm-slim",
-      "build_command": "npm run build",
+      "build_command": "npm test",
       "build_exit_code": 0,
       "build_log": "build_results/md-toc/build.log",
-      "run_command": "npm test && node dist/src/cli.js examples/sample.md",
+      "run_command": "node --experimental-strip-types src/cli.ts examples/sample.md",
       "run_exit_code": 0,
       "run_output": "build_results/md-toc/run_output.txt"
     }
