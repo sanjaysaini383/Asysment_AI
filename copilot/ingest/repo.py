@@ -13,6 +13,7 @@ Public API: `analyze_repo`, `read_text`, `read_lines`, `commit_diff`, `find_site
 """
 from __future__ import annotations
 
+import array
 import bisect
 import heapq
 import itertools
@@ -223,11 +224,14 @@ def _harness_lines(text: str) -> List[str]:
     return lines
 
 
-def _line_starts(text: str) -> List[int]:
-    """Offset of the first character of every line (one entry per element of text.split("\\n"))."""
+def _line_starts(text: str) -> "array.array[int]":
+    """Offset of the first character of every line (one entry per element of text.split("\\n")),
+    as a compact array (bisect works on it like on a list)."""
     lengths = [len(line) for line in text.split("\n")]
+    starts = array.array("q", [0])
     # start of line k = sum of the lengths of the lines before it + one newline each
-    return [0] + list(map(operator.add, itertools.accumulate(lengths[:-1]), itertools.count(1)))
+    starts.extend(map(operator.add, itertools.accumulate(lengths[:-1]), itertools.count(1)))
+    return starts
 
 
 def _skip_ws(code: str, i: int) -> int:
@@ -526,10 +530,15 @@ def _cap_key(path: str) -> tuple:
 
 
 class _Src(object):
-    """One text file being parsed: its text plus masks that keep every offset."""
+    """One text file being parsed: its text plus masks that keep every offset.
 
-    __slots__ = ("info", "path", "lang", "kind", "is_test", "raw", "text", "lines", "n", "starts",
-                 "code", "comm", "opens", "namespaces", "_code_lines")
+    The per-line lists, the comment mask and the Python continuation flags are needed only while the
+    file itself is analysed; release() drops them, so a large repository never holds them for every
+    file at once. The text and the code mask stay for the repository-wide steps (calls, constants).
+    """
+
+    __slots__ = ("info", "path", "lang", "kind", "is_test", "raw", "text", "n", "starts",
+                 "code", "comm", "opens", "namespaces", "_lines", "_code_lines")
 
     def __init__(self, info: FileInfo, raw: str):
         self.info = info
@@ -539,14 +548,26 @@ class _Src(object):
         self.is_test = info.kind == "test"
         self.raw = raw
         self.text = (" " + raw[1:]) if raw.startswith("\ufeff") else raw
-        self.lines = _harness_lines(raw)
-        self.n = len(self.lines)
+        self.n = info.lines                   # the harness count (same as len(_harness_lines(raw)))
         self.starts = _line_starts(self.text)
-        self.code: Optional[str] = None      # comments and string contents blanked, "\r" -> " "
-        self.comm: Optional[str] = None      # comment text only
-        self.opens: Optional[List[bool]] = None  # Python: line i (0-based) starts inside brackets/strings
+        self.code: Optional[str] = None       # comments and string contents blanked, "\r" -> " "
+        self.comm: Optional[str] = None       # comment text only
+        self.opens: Optional[bytearray] = None  # Python: line i (0-based) starts inside brackets/strings
         self.namespaces: Set[str] = set()
+        self._lines: Optional[List[str]] = None
         self._code_lines: Optional[List[str]] = None
+
+    @property
+    def lines(self) -> List[str]:
+        """The harness lines of the raw text (split on "\\n", one trailing "" dropped)."""
+        if self._lines is None:
+            self._lines = _harness_lines(self.raw)
+        return self._lines
+
+    def release(self) -> None:
+        self._lines = self._code_lines = None
+        self.comm = None
+        self.opens = None
 
     def line_of(self, pos: int) -> int:
         """1-based line of an offset, clamped into the file."""
@@ -559,11 +580,15 @@ class _Src(object):
         return self._code_lines
 
     def span_text(self, start: int, end: int) -> str:
-        return "\n".join(_nocr(line) for line in self.lines[start - 1:end])
+        """Lines start..end (1-based, inclusive) joined with "\\n", each without its trailing "\\r"."""
+        a = self.starts[start - 1]
+        b = self.starts[end] - 1 if end < len(self.starts) else len(self.raw)
+        text = self.raw[a:b].replace("\r\n", "\n")
+        return text[:-1] if text.endswith("\r") else text
 
 
-def _open(opens: Optional[List[bool]], index: int) -> bool:
-    return bool(opens) and 0 <= index < len(opens) and opens[index]
+def _open(opens: Optional[bytearray], index: int) -> bool:
+    return bool(opens) and 0 <= index < len(opens) and bool(opens[index])
 
 
 # ========================================================================================== masking
@@ -655,7 +680,7 @@ def _masks(text: str, blanks: List[Tuple[int, int]], comments: List[Tuple[int, i
     return code, comm
 
 
-def _mask_python(text: str, starts: List[int]) -> Tuple[str, str, List[bool]]:
+def _mask_python(text: str, starts: Sequence[int]) -> Tuple[str, str, bytearray]:
     """(code, comments, opens) for Python source. opens[i] is True when line i (0-based) starts inside
     an open bracket or a string, or follows a backslash continuation."""
     blanks: List[Tuple[int, int]] = []
@@ -679,22 +704,22 @@ def _mask_python(text: str, starts: List[int]) -> Tuple[str, str, List[bool]]:
     code, comm = _masks(text, blanks, comments)
     # Bracket depth at each line start, from the brackets alone (folded to "(" and ")").
     folded = _NOT_BRACKET.sub("", code).translate(_BRACKET_FOLD).split("\n")
-    opens = [False] * (len(folded) + 1)
+    opens = bytearray(len(folded) + 1)
     depth = 0
     for k, line in enumerate(folded):
         if depth > 0:
-            opens[k] = True
+            opens[k] = 1
         if line:
             depth = max(0, depth + len(line) - 2 * line.count(")"))
     for m in _LINE_CONTINUATION.finditer(code):
         k = bisect.bisect_right(starts, m.start())   # index of the next line
         if k < len(opens):
-            opens[k] = True
+            opens[k] = 1
     for a, b in multiline:
         first = bisect.bisect_right(starts, a) - 1
         last = min(bisect.bisect_right(starts, max(a, b - 1)) - 1, len(opens) - 1)
         for k in range(first + 1, last + 1):
-            opens[k] = True
+            opens[k] = 1
     return code, comm, opens
 
 
@@ -2483,25 +2508,22 @@ def _line_owner(syms: List[Symbol], n: int) -> List[int]:
     return owner
 
 
-def _constants(srcs: List[_Src], symbols: List[Symbol]) -> List[Constant]:
+def _constant_candidates(src: _Src, syms: List[_Sym]) -> List[Tuple[str, str, str, int]]:
+    """(name, value, path, line) of the module- and class-level constants of one code file."""
+    if src.kind != "code" or src.code is None:
+        return []
+    ranges = [(s.start_line, s.end_line) for s in syms if s.kind in ("function", "method")]
+    return [(name, value, src.path, line) for name, value, line in _file_constants(src)
+            if not any(a <= line <= b for a, b in ranges)]
+
+
+def _constants(srcs: List[_Src], symbols: List[Symbol], found: List[Tuple[str, str, str, int]]) -> List[Constant]:
+    """Constants with `used_in`: the innermost symbols whose body names them (code masks only)."""
+    if not found:
+        return []
     by_path: Dict[str, List[Symbol]] = {}
     for s in symbols:
         by_path.setdefault(s.path, []).append(s)
-    found: List[Tuple[str, str, str, int]] = []
-    for src in srcs:
-        if src.kind != "code" or src.code is None:
-            continue
-        try:
-            items = _file_constants(src)
-        except Exception as exc:
-            _LAST_ERRORS.append((src.path, "constants: %r" % (exc,)))
-            continue
-        ranges = [(s.start_line, s.end_line) for s in by_path.get(src.path, []) if s.kind in ("function", "method")]
-        for name, value, line in items:
-            if not any(a <= line <= b for a, b in ranges):
-                found.append((name, value, src.path, line))
-    if not found:
-        return []
     names = {f[0] for f in found}
     definitions = {(f[2], f[3]) for f in found}
     uses: Dict[str, Set[str]] = {}
@@ -2671,30 +2693,36 @@ def _readme_headings(src: _Src, blocks: List[Tuple[int, int]]) -> List[TextSpan]
     return out
 
 
-def _todo_items(srcs: List[_Src], blocks: Dict[str, List[Tuple[int, int]]]) -> List[TextSpan]:
+def _todo_lines(src: _Src) -> List[int]:
+    """Lines of unchecked Markdown check-list items, or of TODO/FIXME/XXX/HACK markers in comments."""
+    found: List[int] = []
+    if src.lang == "markdown":
+        fence: Optional[str] = None
+        for i, raw in enumerate(src.lines):
+            line = _nocr(raw)
+            if fence is not None:
+                if _fence_closes(line, fence):
+                    fence = None
+                continue
+            fm = _FENCE.match(line)
+            if fm:
+                fence = fm.group(1)
+                continue
+            if _CHECKBOX.match(line):
+                found.append(i + 1)
+    elif src.comm is not None and src.kind in ("code", "test", "config"):
+        found = sorted({src.line_of(m.start()) for m in _TODO_MARK.finditer(src.comm)})
+    return found
+
+
+def _todo_items(srcs: List[_Src], lines: Dict[str, List[int]],
+                blocks: Dict[str, List[Tuple[int, int]]]) -> List[TextSpan]:
     out: List[TextSpan] = []
     for src in srcs:
-        found: List[int] = []
-        if src.lang == "markdown":
-            fence: Optional[str] = None
-            for i, raw in enumerate(src.lines):
-                line = _nocr(raw)
-                if fence is not None:
-                    if _fence_closes(line, fence):
-                        fence = None
-                    continue
-                fm = _FENCE.match(line)
-                if fm:
-                    fence = fm.group(1)
-                    continue
-                if _CHECKBOX.match(line):
-                    found.append(i + 1)
-        elif src.comm is not None and src.kind in ("code", "test", "config"):
-            found = sorted({src.line_of(m.start()) for m in _TODO_MARK.finditer(src.comm)})
         file_blocks = blocks.get(src.path, [])
-        for line in found:
+        for line in lines.get(src.path, ()):
             if 1 <= line <= src.n and not _in_blocks(line, file_blocks):
-                out.append(TextSpan(path=src.path, start_line=line, end_line=line, text=_nocr(src.lines[line - 1])))
+                out.append(TextSpan(path=src.path, start_line=line, end_line=line, text=src.span_text(line, line)))
     out.sort(key=lambda t: (t.path, t.start_line))
     return out
 
@@ -3111,61 +3139,48 @@ def _go_imports(src: _Src, deps: _Deps) -> None:
         deps.add(name, "import", "." not in name.split("/")[0], src.path, i + 1)
 
 
-def _dependencies(srcs: List[_Src], files: List[FileInfo]) -> Tuple[List[str], List[Dependency], _Deps]:
-    deps = _Deps()
-    manifests = sorted(f.path for f in files if _is_manifest(f.path))
-    by_path = {s.path: s for s in srcs}
-    for path in manifests:
-        src = by_path.get(path)
-        if src is None:
-            continue
-        try:
-            _parse_manifest(src, deps)
-        except Exception as exc:
-            _LAST_ERRORS.append((path, "manifest: %r" % (exc,)))
-    paths = [f.path for f in files]
-    py_local: Set[str] = set()
-    for p in paths:
-        if p.endswith((".py", ".pyw", ".pyi")):
+class _ImportContext(object):
+    """What decides whether an import names the repository itself: its own modules, top-level
+    folders, file path suffixes (C includes) and declared Java/Kotlin packages."""
+
+    def __init__(self, files: List[FileInfo]):
+        paths = [f.path for f in files]
+        self.py_local: Set[str] = set()
+        for p in paths:
+            if p.endswith((".py", ".pyw", ".pyi")):
+                parts = p.split("/")
+                self.py_local.update(parts[:-1])
+                self.py_local.add(parts[-1].rsplit(".", 1)[0])
+        self.local_dirs = {p.split("/")[0] for p in paths if "/" in p}
+        self.local_dirs |= {p.split("/")[1] for p in paths if p.startswith("src/") and p.count("/") >= 2}
+        self.suffixes: Set[str] = set()
+        for p in paths:
             parts = p.split("/")
-            py_local.update(parts[:-1])
-            py_local.add(parts[-1].rsplit(".", 1)[0])
-    local_dirs = {p.split("/")[0] for p in paths if "/" in p}
-    local_dirs |= {p.split("/")[1] for p in paths if p.startswith("src/") and p.count("/") >= 2}
-    suffixes: Set[str] = set()
-    for p in paths:
-        parts = p.split("/")
-        for k in range(len(parts)):
-            suffixes.add("/".join(parts[k:]))
-    java_packages: Set[str] = set()
-    for src in srcs:
-        if src.lang in ("java", "kotlin") and src.code is not None:
-            java_packages.update(m.group(1) for m in _JAVA_PACKAGE.finditer(src.code))
-    for src in srcs:
-        if src.kind not in ("code", "test") or src.code is None:
-            continue
-        try:
-            if src.lang == "python":
-                _py_imports(src, deps, py_local)
-            elif src.lang in ("javascript", "typescript"):
-                _js_imports(src, deps, local_dirs)
-            elif src.lang in ("java", "kotlin"):
-                _java_imports(src, deps, java_packages)
-            elif src.lang in ("c", "cpp"):
-                _c_includes(src, deps, suffixes)
-            elif src.lang == "go":
-                _go_imports(src, deps)
-        except Exception as exc:
-            _LAST_ERRORS.append((src.path, "imports: %r" % (exc,)))
-    return manifests, deps.result(), deps
+            for k in range(len(parts)):
+                self.suffixes.add("/".join(parts[k:]))
+        self.java_packages: Set[str] = set()   # filled while the files are read
+
+
+def _file_imports(src: _Src, deps: _Deps, ctx: _ImportContext) -> None:
+    """Imports of one code or test file (Java and Kotlin imports wait for every declared package)."""
+    if src.lang == "python":
+        _py_imports(src, deps, ctx.py_local)
+    elif src.lang in ("javascript", "typescript"):
+        _js_imports(src, deps, ctx.local_dirs)
+    elif src.lang in ("java", "kotlin"):
+        ctx.java_packages.update(m.group(1) for m in _JAVA_PACKAGE.finditer(src.code or ""))
+    elif src.lang in ("c", "cpp"):
+        _c_includes(src, deps, ctx.suffixes)
+    elif src.lang == "go":
+        _go_imports(src, deps)
 
 
 # ===================================================================================== entry points
 
 
-def _main_blocks(src: _Src, syms: List[Symbol]) -> List[Tuple[int, int]]:
+def _main_blocks(src: _Src, syms: List[_Sym]) -> List[Tuple[int, int]]:
     """(start, end) of the obvious program start inside a file: __main__ blocks, require.main blocks,
-    main functions."""
+    main functions. Runs while the file's masks are still available."""
     found: List[Tuple[int, int]] = []
     lang = src.lang
     if lang == "python" and src.code is not None:
@@ -3184,12 +3199,12 @@ def _main_blocks(src: _Src, syms: List[Symbol]) -> List[Tuple[int, int]]:
             end = src.line_of(close) if close >= 0 else src.n
             found.append((src.line_of(m.start()), end))
     for s in syms:
-        if s.is_test:
+        if src.is_test or s.test_case or s.name.lower().startswith("test"):
             continue
         if lang in ("c", "cpp", "go", "rust") and s.name == "main" and s.kind == "function":
             found.append((s.start_line, s.end_line))
         elif lang in ("java", "csharp") and s.name in ("main", "Main") and s.kind == "method" and \
-                "static" in s.signature.split():
+                "static" in s.sig.split():
             found.append((s.start_line, s.end_line))
         elif lang == "kotlin" and s.name == "main" and s.kind == "function":
             found.append((s.start_line, s.end_line))
@@ -3204,7 +3219,8 @@ def _resolve_module(module: str, paths: Set[str]) -> Optional[str]:
     return None
 
 
-def _entry_points(srcs: List[_Src], symbols: List[Symbol], deps: _Deps) -> List[TextSpan]:
+def _entry_points(srcs: List[_Src], symbols: List[Symbol], deps: _Deps,
+                  main_blocks: Dict[str, List[Tuple[int, int]]]) -> List[TextSpan]:
     by_path = {s.path: s for s in srcs}
     syms_by_path: Dict[str, List[Symbol]] = {}
     for s in symbols:
@@ -3215,7 +3231,7 @@ def _entry_points(srcs: List[_Src], symbols: List[Symbol], deps: _Deps) -> List[
         src = by_path.get(path)
         if src is None or src.n == 0 or src.kind == "test":
             return
-        blocks = _main_blocks(src, syms_by_path.get(path, []))
+        blocks = main_blocks.get(path, [])
         if blocks:
             spans.update((path, a, b) for a, b in blocks)
         else:
@@ -3224,7 +3240,7 @@ def _entry_points(srcs: List[_Src], symbols: List[Symbol], deps: _Deps) -> List[
     for src in srcs:
         if src.kind != "code" or src.n == 0:
             continue
-        blocks = _main_blocks(src, syms_by_path.get(src.path, []))
+        blocks = main_blocks.get(src.path, [])
         spans.update((src.path, a, b) for a, b in blocks)
         parts = src.path.split("/")
         base = parts[-1]
@@ -3411,7 +3427,7 @@ def analyze_repo(name: str, path: str, url: str) -> RepoFacts:
     files: List[FileInfo] = []
     srcs: List[_Src] = []
     for p in selected:
-        data = blobs.get(p)
+        data = blobs.pop(p, None)   # each blob is released once it has been decoded
         if data is not None:
             binary = _is_binary(p, data)
             lines = gitrepo.line_count(data)
@@ -3440,18 +3456,44 @@ def analyze_repo(name: str, path: str, url: str) -> RepoFacts:
         summary = _guarded("readme", None, _readme_summary, readme_src, blocks.get(readme_src.path, []))
         headings = _guarded("readme", [], _readme_headings, readme_src, blocks.get(readme_src.path, []))
 
-    for src in srcs:
-        if src.kind in ("code", "test", "config"):
-            _prepare(src)
+    deps = _Deps()
+    context = _ImportContext(files)
+    by_path = {s.path: s for s in srcs}
+    manifests = sorted(f.path for f in files if _is_manifest(f.path))
+    for manifest in manifests:   # first: go.mod names the module that Go imports are checked against
+        msrc = by_path.get(manifest)
+        if msrc is not None:
+            if msrc.code is None and msrc.kind in ("code", "test", "config"):
+                _prepare(msrc)
+            _guarded(manifest, None, _parse_manifest, msrc, deps)
+
+    # One pass per file while its masks and line lists exist; release() then frees them.
     found_syms: Dict[str, List[_Sym]] = {}
+    todo_lines: Dict[str, List[int]] = {}
+    candidates: List[Tuple[str, str, str, int]] = []
+    main_blocks: Dict[str, List[Tuple[int, int]]] = {}
     for src in srcs:
+        if src.code is None and src.kind in ("code", "test", "config"):
+            _prepare(src)
+        todo_lines[src.path] = _guarded(src.path, [], _todo_lines, src)
         if src.kind in ("code", "test") and src.code is not None:
-            found_syms[src.path] = _guarded(src.path, [], _symbols_for, src)
+            syms = _guarded(src.path, [], _symbols_for, src)
+            found_syms[src.path] = syms
+            candidates.extend(_guarded(src.path, [], _constant_candidates, src, syms))
+            _guarded(src.path, None, _file_imports, src, deps, context)
+            if src.kind == "code":
+                file_blocks = _guarded(src.path, [], _main_blocks, src, syms)
+                if file_blocks:
+                    main_blocks[src.path] = file_blocks
+        src.release()
+    for src in srcs:   # Java and Kotlin imports, now that every declared package is known
+        if src.lang in ("java", "kotlin") and src.kind in ("code", "test") and src.code is not None:
+            _guarded(src.path, None, _java_imports, src, deps, context.java_packages)
+    dependencies = _guarded("dependencies", [], deps.result)
     symbols, test_count = _guarded("symbols", ([], 0), _assemble_symbols, srcs, found_syms)
-    constants = _guarded("constants", [], _constants, srcs, symbols)
-    todo_items = _guarded("todo items", [], _todo_items, srcs, blocks)
-    manifests, dependencies, deps = _guarded("dependencies", ([], [], _Deps()), _dependencies, srcs, files)
-    entry_points = _guarded("entry points", [], _entry_points, srcs, symbols, deps)
+    constants = _guarded("constants", [], _constants, srcs, symbols, candidates)
+    todo_items = _guarded("todo items", [], _todo_items, srcs, todo_lines, blocks)
+    entry_points = _guarded("entry points", [], _entry_points, srcs, symbols, deps, main_blocks)
     commits = _guarded("history", [], _history, path)
     suspicious = _guarded("suspicious", [], _suspicious, srcs, blocks, commits)
     languages, primary = _guarded("languages", ({}, None), _languages, files)
