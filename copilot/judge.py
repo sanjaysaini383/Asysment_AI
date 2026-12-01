@@ -36,6 +36,22 @@ from .heuristics import record, value
 from .ingest import repo as repo_ingest
 from .model import Fact, HeuristicRecord, Judgement, Question, RepoFacts
 
+# History questions whose strong answer must show something only the history knows.
+_HISTORY_PROOF_KINDS = ("history_fix", "history_change")
+
+
+def _root_kind(prep: Any, q: Question) -> str:
+    """The kind of the question a follow-up chain started from (the question's own kind otherwise)."""
+    kind, current, seen = q.kind, q, set()
+    bank = {b.id: b for b in (getattr(prep, "bank", None) or [])}
+    while kind == "followup" and current.parent_id and current.parent_id not in seen:
+        seen.add(current.parent_id)
+        parent = bank.get(current.parent_id)
+        if parent is None:
+            break
+        current, kind = parent, parent.kind
+    return kind
+
 # Answers longer than this are judged on their first MAX_ANALYZED_CHARS characters (about 3,000
 # words, far beyond a spoken answer). It bounds the time of record(); quotes stay exact.
 MAX_ANALYZED_CHARS = 20000
@@ -85,8 +101,8 @@ _EXTRA_ADAPT = re.compile(
 # Modal, future or planned statements: never read as a claim about the current code.
 _HYPOTHETICAL = re.compile(
     r"\b(would|could|might|should|maybe|perhaps|plan|plans|planned|planning|going to|gonna|want to|wanted to|"
-    r"wish|hope|later|future|someday|eventually|next time|i'?d|we'?d|you'?d|will|i'?ll|we'?ll|hypothetically|"
-    r"suppose|imagine|let'?s say|not yet|todo|to-do|in production|real world)\b",
+    r"wish|hope|later|future|someday|eventually|next time|i'd|we'd|you'd|will|i'll|we'll|they'll|it'll|"
+    r"hypothetically|suppose|imagine|let'?s say|not yet|todo|to-do|in production|real world)\b",
     re.IGNORECASE)
 # Comparisons and conditions: a technology named here may be one that was not chosen.
 _COMPARISON = re.compile(
@@ -263,7 +279,8 @@ class _Context(object):
 
     def known_names(self):
         if self._known is None:
-            self._known = _known_names(self.all_repos())
+            builds = getattr(self.prep, "builds", {}) or {}
+            self._known = _known_names(self.all_repos(), [builds[name] for name in sorted(builds)])
         return self._known
 
     # -- evidence -----------------------------------------------------------------------------------
@@ -277,11 +294,22 @@ class _Context(object):
             out.extend(_repo_items(getattr(fact, "evidence", None)))
         return out
 
-    def repository_fallback(self, repo: Optional[RepoFacts]) -> List[Dict[str, Any]]:
-        """The question's repository evidence, else the start of the README or of the first code file."""
+    def repository_fallback(self, repo: Optional[RepoFacts], topic: str = "",
+                            skip: Iterable[str] = ()) -> List[Dict[str, Any]]:
+        """The question's repository evidence, else the code line about the clause's topic (its first
+        specific term found in the code, `skip` terms left out), else the start of the README or of
+        the first code file."""
         items = self.checker.clean(self.question_repo_items())
         if items or repo is None:
             return items
+        excluded = set(skip)
+        for term in textutil.unique(textutil.terms(topic)):
+            if len(term) < 4 or term in excluded or term in _GENERIC_STEMS or term.isdigit():
+                continue
+            for path, line, _text in repo_ingest.find_sites(repo, [term], limit=1, kinds=("code",)):
+                item = self.checker.code_range(repo.name, path, line)
+                if item:
+                    return [item]
         paths = ([repo.readme] if repo.readme else []) + [f.path for f in repo.files if f.kind == "code"]
         for path in paths:
             item = self.checker.code_range(repo.name, path, 1, 5)
@@ -302,7 +330,6 @@ class _Context(object):
 
 
 def _judge(prep: Any, q: Question, asked: Optional[str], text: str, turn: int, own_question: bool) -> Judgement:
-    checker = prep.checker
     threshold = _as_int(value("answer_vague_specificity"), 2)
     drop = _as_int(value("partial_level_drop"), 1)
     ctx = _Context(prep, q, asked, turn)
@@ -318,14 +345,22 @@ def _judge(prep: Any, q: Question, asked: Optional[str], text: str, turn: int, o
     empty = not scoring.strip()
     clauses = _clauses(scoring)
 
-    # 4. Answer-key facts.
-    pool = textutil.term_set(scoring)
+    # 4. Answer-key facts. Identifiers typed as one lower-case word ("riverspeed", "isveg") count like
+    # their camelCase spelling; a generic word ("project") never stands in for a specific term by a typo.
     facts = _usable_facts(q, ctx.q_terms)
+    vocabulary = _vocabulary(ctx)
+    fact_terms = {t for _fact, groups in facts for group in groups for t in group}
+    targets = fact_terms | vocabulary
+    pool = _pool(scoring, targets, fact_terms)
+    fact_pool = _fact_pool(pool, fact_terms)
     matched: List[Tuple[str, str]] = []
     missed: List[str] = []
+    clause_pools: List[Set[str]] = []
     for fact, groups in facts:
-        index = textutil.alternatives_present(groups, pool) if not empty else None
-        quote = _quote(clauses, groups[index]) if index is not None else None
+        index = textutil.alternatives_present(groups, fact_pool) if not empty else None
+        if index is not None and not clause_pools:
+            clause_pools = [_fact_pool(_pool(c, targets, fact_terms), fact_terms) for _a, _b, c in clauses]
+        quote = _quote(clauses, clause_pools, groups[index], targets) if index is not None else None
         if quote is None and index is not None:
             quote = _first_quote(clauses)
         if quote is None:
@@ -337,7 +372,6 @@ def _judge(prep: Any, q: Question, asked: Optional[str], text: str, turn: int, o
     coverage = len(matched) / float(max(1, total))
 
     # 5-6. Specificity (project terms the answer adds beyond the question), reasons, changes.
-    vocabulary = _vocabulary(ctx)
     specificity = textutil.specificity((t for t in pool if t not in ctx.q_terms), vocabulary)
     vague = specificity < threshold and not matched
     causal = bool(textutil.has_causal(plain) or _EXTRA_CAUSAL.search(plain))
@@ -353,11 +387,11 @@ def _judge(prep: Any, q: Question, asked: Optional[str], text: str, turn: int, o
     acknowledged = False
     if not empty and not dont_know:
         infos = [_Clause(a, b, c) for a, b, c in clauses]
-        found.extend(_forbidden(ctx, infos))
         level = _as_int(q.level, 1)
         if ctx.repo is not None and level < 4 and q.kind != "adapt":
             found.extend(_tech_conflicts(ctx, infos, scoring))
             found.extend(_missing_files(ctx, infos, scoring))
+        found.extend(_forbidden(ctx, infos))
         if q.kind == "contradiction_probe":
             acknowledged = bool(_ACK.search(plain))
             if not acknowledged and ctx.repo is not None:
@@ -388,6 +422,15 @@ def _judge(prep: Any, q: Question, asked: Optional[str], text: str, turn: int, o
         outcome = "partial"
     else:
         outcome = "weak"
+    # A history question is only met by something the final code does not show.
+    matched_ids = {fid for fid, _q in matched}
+    history_ids = {fact.id for fact, _g in facts if fact.history_only or fact.kind == "history"}
+    history_hits = len(history_ids & matched_ids)
+    history_kind = _root_kind(prep, q) in _HISTORY_PROOF_KINDS
+    history_gap = (outcome == "strong" and history_kind and bool(history_ids)
+                   and history_hits < value("history_fact_required"))
+    if history_gap:
+        outcome = "partial"
     level_shown = _level_shown(outcome, q.level, causal, adaptive, drop)
 
     # 11-13. Assessment, follow-up, evidence.
@@ -414,6 +457,15 @@ def _judge(prep: Any, q: Question, asked: Optional[str], text: str, turn: int, o
         record("answer_vague_specificity", specificity,
                "no answer" if empty else ("vague" if vague else "specific"), subject=subject),
     ]
+    if history_kind and history_ids:
+        heuristics.append(record(
+            "history_fact_required", history_hits,
+            "lowered to partial: only facts visible in the final code" if history_gap else
+            ("history fact present" if history_hits else "no history fact"), subject=subject))
+    if history_gap:
+        assessment = textutil.one_line(assessment.rstrip(".") + ". It names today's code but nothing only the "
+                                       "history shows (what the change fixed or replaced), so it counts as partial.",
+                                       600)
 
     return Judgement(
         turn=turn,
@@ -489,8 +541,68 @@ def _clauses(text: str) -> List[Tuple[int, int, str]]:
     return _spans(_CLAUSE, text)
 
 
-def _hits(word: str, wanted: Sequence[str]) -> bool:
-    pool = textutil.term_set(word)
+_GLUED_WORD = re.compile(r"(?<![A-Za-z0-9_])[a-z][a-z0-9]{4,29}(?![A-Za-z0-9_])")
+_GENERIC_STEMS = frozenset(textutil.GENERIC_TERMS) | frozenset(textutil.stem(w) for w in textutil.GENERIC_TERMS)
+_MAX_GLUED_WORDS = 400
+
+
+def _segment(word: str, targets: Set[str], stems: Dict[str, str]) -> List[str]:
+    """Terms hidden in a lower-case word written without separators ("riverspeed" -> river, speed;
+    "isveg" -> veg), when the whole word splits into stopwords and known terms. Fewest pieces win."""
+    n = len(word)
+    best: List[Optional[List[str]]] = [None] * (n + 1)
+    best[0] = []
+    for i in range(n):
+        current = best[i]
+        if current is None:
+            continue
+        for j in range(i + 2, min(n, i + 15) + 1):
+            piece = word[i:j]
+            if piece in textutil.STOPWORDS:
+                found = ""
+            elif len(piece) >= 3:
+                if piece not in stems:
+                    stems[piece] = textutil.stem(piece)
+                found = piece if piece in targets else (stems[piece] if stems[piece] in targets else None)
+                if found is None:
+                    continue
+            else:
+                continue
+            candidate = current + [found]
+            if best[j] is None or len(candidate) < len(best[j]):
+                best[j] = candidate
+    pieces = best[n]
+    if not pieces or len(pieces) < 2:
+        return []
+    return [p for p in pieces if p]
+
+
+def _pool(text: str, targets: Set[str], fact_terms: Optional[Set[str]] = None) -> Set[str]:
+    """The terms of a text, plus the known terms hidden in lower-case words written as one word. A
+    split counts when it gives two known terms or an answer-key term, so that ordinary words
+    ("however") do not turn into project terms."""
+    pool = textutil.term_set(text)
+    if not targets:
+        return pool
+    stems: Dict[str, str] = {}
+    words = sorted(set(_GLUED_WORD.findall(text)))[:_MAX_GLUED_WORDS]
+    for word in words:
+        if word in targets or textutil.stem(word) in targets:
+            continue
+        pieces = _segment(word, targets, stems)
+        if len(pieces) >= 2 or any(p in (fact_terms or ()) for p in pieces):
+            pool.update(pieces)
+    return pool
+
+
+def _fact_pool(pool: Set[str], fact_terms: Set[str]) -> Set[str]:
+    """The pool used for answer-key matching: a generic word ("project", "code") may match a fact term
+    exactly, but never stands in for a different, specific term through the typo tolerance."""
+    return {t for t in pool if t not in _GENERIC_STEMS or t in fact_terms}
+
+
+def _hits(word: str, wanted: Sequence[str], targets: Optional[Set[str]] = None) -> bool:
+    pool = _pool(word, targets, set(wanted)) if targets else textutil.term_set(word)
     if not pool:
         return False
     if any(textutil.fuzzy_member(t, pool) is not None for t in wanted):
@@ -517,24 +629,25 @@ def _window_at(text: str, pos: int, limit: int = MAX_QUOTE) -> str:
     return quote or textutil.clip_quote(text, limit)
 
 
-def _window(text: str, wanted: Sequence[str], limit: int = MAX_QUOTE) -> str:
+def _window(text: str, wanted: Sequence[str], limit: int = MAX_QUOTE, targets: Optional[Set[str]] = None) -> str:
     if len(text) <= limit:
         return text.strip()
     for m in _NONSPACE.finditer(text):
-        if _hits(m.group(0), wanted):
+        if _hits(m.group(0), wanted, targets):
             return _window_at(text, m.start(), limit)
     return textutil.clip_quote(text, limit)
 
 
-def _quote(clauses: Sequence[Tuple[int, int, str]], group: Sequence[str]) -> Optional[str]:
-    """The clause that shows the matched group (all of it if possible), as an exact quote."""
-    for _a, _b, clause in clauses:
-        if textutil.group_present(group, textutil.term_set(clause)):
-            return _window(clause, group)
-    for _a, _b, clause in clauses:
-        pool = textutil.term_set(clause)
+def _quote(clauses: Sequence[Tuple[int, int, str]], pools: Sequence[Set[str]], group: Sequence[str],
+           targets: Set[str]) -> Optional[str]:
+    """The clause that shows the matched group (all of it if possible), as an exact quote. `pools`
+    holds the matching terms of each clause."""
+    for (_a, _b, clause), pool in zip(clauses, pools):
+        if textutil.group_present(group, pool):
+            return _window(clause, group, targets=targets)
+    for (_a, _b, clause), pool in zip(clauses, pools):
         if any(textutil.fuzzy_member(t, pool) is not None for t in group):
-            return _window(clause, group)
+            return _window(clause, group, targets=targets)
     return None
 
 
@@ -660,16 +773,20 @@ def _word_index(words: Sequence[str], group: Sequence[str]) -> int:
 
 
 def _forbidden(ctx: _Context, infos: Sequence[_Clause]) -> List[_Found]:
-    """(a) A forbidden term of the question, stated (not negated, not hypothetical)."""
+    """(a) A forbidden term of the question, stated (not negated, hypothetical, compared or
+    acknowledged as missing). When the question itself names the term (a contradiction probe asks
+    about the claimed technology), only a claim of use counts, never an echo of the question."""
     out: List[_Found] = []
+    probe = ctx.q.kind == "contradiction_probe"
     for raw in ctx.q.forbidden_terms or []:
         if not isinstance(raw, str) or not raw.strip():
             continue
         variants = _variants(raw)
-        if not variants or any(all(t in ctx.q_terms for t in g) for g in variants):
+        if not variants:
             continue
+        named = any(all(t in ctx.q_terms for t in g) for g in variants)
         for info in infos:
-            if info.hypothetical or info.comparison:
+            if info.hypothetical or info.comparison or info.acknowledges:
                 continue
             pool = textutil.term_set(info.plain)
             group = next((g for g in variants if _strict_group(g, pool)), None)
@@ -678,9 +795,14 @@ def _forbidden(ctx: _Context, infos: Sequence[_Clause]) -> List[_Found]:
             index = _word_index(info.words, group)
             if textutil.negated_near(info.words, index):
                 continue
+            if named and (info.negated or info.text.rstrip().endswith("?") or pool <= ctx.q_terms
+                          or not (info.usage or _preposition_before(info.words, index))):
+                continue
             said = " ".join(info.words[index:index + max(1, len(group))]) or raw
-            item = ctx.finding("forbidden", said, "It says \"%s\", which the code contradicts." % said,
-                               _window(info.text, group), ctx.question_repo_items() + ctx.fact_repo_items())
+            text = ("It says the project uses %s, which the code does not contain." % said if probe
+                    else "It says \"%s\", which contradicts the code." % said)
+            item = ctx.finding("forbidden", said, text, _window(info.text, group),
+                               ctx.question_repo_items() + ctx.fact_repo_items())
             if item is not None:
                 out.append(item)
                 break
@@ -859,9 +981,10 @@ def _name_parts(name: str) -> frozenset:
     return frozenset(p for p in textutil.split_identifier(name or "") if len(p) > 1)
 
 
-def _known_names(repos: Sequence[RepoFacts]):
+def _known_names(repos: Sequence[RepoFacts], builds: Sequence[Any] = ()):
     """Names a file mentioned in an answer may refer to: every file on main or in the history, its
-    folders, symbols and constants (fuzzy), plus dependency, header and technology names (exact)."""
+    folders, symbols and constants (fuzzy), plus dependency, header and technology names, files named
+    in commit messages and files the build reported missing (exact)."""
     fuzzy: Set[str] = set()
     parts: List[frozenset] = []
     seen_parts: Set[frozenset] = set()
@@ -889,12 +1012,17 @@ def _known_names(repos: Sequence[RepoFacts]):
         base = path.replace("\\", "/").rstrip("/").split("/")[-1]
         add(base.rsplit(".", 1)[0] if "." in base.strip(".") else base)
 
+    def add_mentions(text: str) -> None:
+        for m in _FILE_TOKEN.finditer(text or ""):
+            add_path(m.group(0).replace("\\", "/"))
+
     for repo in repos:
         for f in repo.files or []:
             add_path(f.path)
         for c in repo.commits or []:
             for cf in c.files or []:
                 add_path(cf.path)
+            add_mentions("%s\n%s" % (c.subject, c.body))
         for s in repo.symbols or []:
             add(s.name)
         for k in repo.constants or []:
@@ -903,6 +1031,11 @@ def _known_names(repos: Sequence[RepoFacts]):
             dname = (d.name or "").lower()
             exact.update({dname, dname.split("/")[-1], _norm_name(dname.split("/")[-1])})
             paths.add(dname)
+    for build in builds:
+        for missing in getattr(build, "missing_files", None) or []:
+            add_path(str(missing))
+        for line in getattr(build, "error_lines", None) or []:
+            add_mentions(line)
     for category in sorted(lexicon.TECH):
         for name, forms in sorted(lexicon.TECH[category].items()):
             exact.add(_norm_name(name))
@@ -910,6 +1043,20 @@ def _known_names(repos: Sequence[RepoFacts]):
     for attr in ("_C_HEADERS", "_SYSTEM_HEADERS"):
         paths.update(getattr(repo_ingest, attr, frozenset()))
     return fuzzy, parts, exact, paths
+
+
+def _mentioned_in_repos(repos: Sequence[RepoFacts], path: str) -> bool:
+    """True when a line of some repository names the file (an include, an import, a README link)."""
+    base = path.split("/")[-1].lower()
+    query = textutil.terms(base)
+    if not query:
+        return False
+    for repo in repos:
+        for _path, _line, text in repo_ingest.find_sites(repo, query, limit=5,
+                                                        kinds=("code", "test", "doc", "config", "data", "other")):
+            if base in text.lower():
+                return True
+    return False
 
 
 def _is_known(path: str, stem: str, known) -> bool:
@@ -957,11 +1104,12 @@ def _missing_files(ctx: _Context, infos: Sequence[_Clause], scoring: str) -> Lis
             if low in seen or low in ctx.q_text_lower:
                 continue
             seen.add(low)
-            if _is_known(path, stem, ctx.known_names()):
+            if _is_known(path, stem, ctx.known_names()) or _mentioned_in_repos(ctx.all_repos(), path):
                 continue
             item = ctx.finding("file", token, "It names %s, but no file of that name exists in the repository or "
                                               "its history." % token,
-                               _window_at(info.text, m.start()), ctx.repository_fallback(ctx.repo))
+                               _window_at(info.text, m.start()),
+                               ctx.repository_fallback(ctx.repo, info.plain, textutil.terms(token)))
             if item is not None:
                 out.append(item)
     return out
@@ -1048,12 +1196,18 @@ def _todo_items_for(ctx: _Context) -> List[Dict[str, Any]]:
 
 
 def _dedupe_found(found: Sequence[_Found]) -> List[_Found]:
+    """One contradiction per subject: the first (most specific) check wins, so a technology listed as
+    unfinished work is not also reported as a forbidden term."""
     out: List[_Found] = []
-    seen: Set[str] = set()
+    seen: Set[Any] = set()
     for f in found:
-        if f.text not in seen:
-            seen.add(f.text)
-            out.append(f)
+        techs = sorted({name for _c, name in lexicon.tech_mentions(f.subject)})
+        words = sorted(textutil.term_set(f.subject))
+        key = ("tech",) + tuple(techs) if techs else (("terms",) + tuple(words) if words else ("text", f.text))
+        if f.text in seen or key in seen:
+            continue
+        seen.update((f.text, key))
+        out.append(f)
     return out
 
 

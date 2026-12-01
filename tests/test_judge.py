@@ -316,6 +316,26 @@ def test_style_changes_never_change_the_result(name, fluent, nervous):
         assert (other.outcome, other.level_shown, ids(other)) == (base.outcome, base.level_shown, ids(base)), text
 
 
+def test_identifiers_typed_as_one_lower_case_word_still_match():
+    prep, q = q_parcel()
+    r = "parcel-tracker"
+    q.facts = [fact("valid", "Tracking codes are checked with is_valid", [["valid"]], [sym(prep, r, "is_valid")]),
+               fact("code", "new_code makes the tracking code", [["new", "code"]], [sym(prep, r, "new_code")])]
+    q.min_facts = 2
+    fluent = run(prep, q, "It calls is_valid on the code and new_code creates it.")
+    nervous = run(prep, q, "it call isvalid on code, newcode make it")
+    assert fluent.outcome == nervous.outcome == "strong" and ids(fluent) == ids(nervous)
+
+
+def test_generic_word_never_matches_a_specific_term_by_typo():
+    prep, q = q_seed()
+    q.facts = [fact("cfg", "The file pyproject.toml", [["pyproject"]], [sym(prep, "tlawng-raft", "makeRng")])]
+    q.min_facts = 1
+    j = run(prep, q, "It is a project I built.")
+    assert not j.matched and j.outcome == "weak"
+    assert run(prep, q, "the settings are in pyproject").matched
+
+
 def test_length_alone_earns_nothing():
     prep, q = q_seed()
     padded = " ".join(["It was a really interesting project and I learned a great deal while working on it."] * 30)
@@ -411,6 +431,7 @@ def test_a_fact_the_question_gives_away_is_not_counted():
 @pytest.mark.parametrize("answer", [
     "We stored the parcels in PostgreSQL, with an events table and a foreign key.",
     "i put all parcels in mongodb collections and events table with foreign key",
+    "Every parcel id and its events are kept in MongoDB.",
 ])
 def test_database_the_repo_does_not_use_is_contradicted(answer):
     prep, q = q_parcel()
@@ -481,6 +502,48 @@ def test_missing_file_is_contradicted_but_history_typos_and_libraries_are_not():
     ]:
         j = run(prep, q, answer)
         assert not j.contradictions and j.outcome == "strong", (answer, j.assessment)
+
+
+def test_file_the_repository_itself_names_is_not_contradicted():
+    # The build failed because a header was never committed; the history and the build log name it.
+    prep = prep_for("syn_05")
+    repo = prep.repos["bloomset"]
+    missing = [m for b in prep.builds.values() for m in b.missing_files]
+    assert missing, "the synthetic candidate has a build with a missing file"
+    sha = [c.sha for c in repo.commits if missing[0] in c.subject + c.body]
+    items = [ev.commit("bloomset", sha[0])] if sha else [code(prep, "bloomset", repo.files[0].path, 1)]
+    q = Question(id="q:bloomset:history_change:x", text="What did the earlier version of the hashing code do, and "
+                                                         "why did you change it?",
+                 reason="r", area="ownership", level=3, project="bloomset", repo="bloomset", kind="history_change",
+                 facts=[fact("moved", "The hash functions moved into their own header", [["hash", "hpp"]], items)],
+                 min_facts=1, evidence=items)
+    j = run(prep, q, "I moved the hash functions into %s, because two files needed them." % missing[0])
+    assert not j.contradictions and j.outcome == "strong", j.assessment
+
+
+def test_probe_naming_the_technology_counts_only_claims_of_use():
+    prep = prep_for("candidate_04")
+    r = "jotter-api"
+    todo = [t for t in prep.repos[r].todo_items if "Redis" in t.text][0]
+    q = Question(id="q:jotter-api:contradiction_probe:redis", reason="r", area="ownership", level=2,
+                 text="Your resume mentions Redis. Which files implement it, and how does it work?",
+                 project="Jotter API", repo=r, kind="contradiction_probe", facts=[], min_facts=0,
+                 evidence=[code(prep, r, todo.path, todo.start_line)], forbidden_terms=["redis", "ioredis"])
+    claim = run(prep, q, "I cache the list results in Redis with a short TTL.")
+    assert claim.outcome == "contradicted" and len(claim.contradictions) == 1
+    assert run(prep, q, "Redis is still on the to-do list, it is not done.").outcome == "partial"
+    echo = run(prep, q, "Your resume mentions Redis.")
+    assert echo.outcome == "weak" and not echo.contradictions
+
+
+def test_missing_file_on_a_free_question_cites_the_code_about_the_topic():
+    prep = prep_for("candidate_01")
+    q = Question(id="q:free:x", text="Where is the collision code?", reason="r", area="understanding", level=2,
+                 project="Tlawng Raft", repo="tlawng-raft", kind="free", facts=[], min_facts=0, evidence=[])
+    j = run(prep, q, "the rectangle overlap check lives in physics.js")
+    assert j.outcome == "contradicted"
+    repo_items = [i for i in j.contradictions[0][1] if i["type"] == "code"]
+    assert repo_items and not repo_items[0]["path"].lower().endswith(".md")
 
 
 def test_forbidden_terms_contradict_unless_negated_or_hypothetical():
