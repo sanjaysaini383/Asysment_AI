@@ -32,8 +32,8 @@ from . import config, heuristics, judge, questions
 from . import evidence as ev
 from .model import AREAS, SKILL_AREAS, HeuristicRecord, InterviewState, Judgement, Prep, ProjectPrep, Question
 from .sanitize import is_instruction_like
-from .textutil import (GENERIC_TERMS, clip_quote, find_quote, first_words, fuzzy_member, nfkc, normalize_space,
-                       one_line, sentences, term_set, terms, unique)
+from .textutil import (GENERIC_TERMS, clip_quote, find_quote, first_words, fuzzy_member, group_present, nfkc,
+                       normalize_space, one_line, sentences, term_set, terms, unique)
 
 _AREA_LABELS = {"ownership": "ownership", "understanding": "understanding",
                 "design_reasoning": "design reasoning", "job_fit": "job fit"}
@@ -76,7 +76,8 @@ def suggest(prep: Prep, state: InterviewState) -> Dict[str, Any]:
             state.ended = True
             state.suggested = None
             return {"question": None, "reason": reason}
-    pick = (_pick_follow_up(prep, state, pool) or _pick_reserved(state, pool) or _pick_scheduled(state, pool)
+    pick = (_pick_follow_up(prep, state, pool) or _pick_reserved(state, pool)
+            or (_pick_open_point(prep, state, pool) if ai_only else None) or _pick_scheduled(state, pool)
             or _pick_from_bank(state, pool) or _pick_generic(prep, state, pool))
     if pick is None:
         state.suggested = None
@@ -201,6 +202,35 @@ def _pick_reserved(state: InterviewState, pool: _Pool) -> Optional[Tuple[Questio
         return None
     question = best[1]
     return question, "%s %s" % (lead, one_line(question.reason or "") or _default_reason(question))
+
+
+def _pick_open_point(prep: Prep, state: InterviewState, pool: _Pool) -> Optional[Tuple[Question, str]]:
+    """AI-only mode, from the minimum number of questions on: the first planned question (else the best
+    bank question) that settles something still keeping the interview open, so it ends once the
+    evidence is enough instead of after unrelated planned questions."""
+    if state.turn + 1 < int(heuristics.value("ai_only_min_questions")):
+        return None
+    areas, projects = _open_points(prep, state, pool)
+    if not areas and not projects:
+        return None
+
+    def helps(question: Question) -> bool:
+        return question.area in areas or any(_same_project(question, p) for p in projects)
+
+    names = [_label(a) for a in areas] + [p.project.name for p in projects]
+    lead = "Still open before the interview can end: %s." % ", ".join(names)
+    for question in pool.schedule():
+        if pool.fresh(question) and question.area in AREAS and helps(question):
+            return question, "%s %s" % (lead, one_line(question.reason or "") or _default_reason(question))
+    best: Optional[Tuple[Tuple[float, int], Question]] = None
+    for index, question in enumerate(pool.bank()):
+        if helps(question):
+            rank = (-float(question.priority or 0.0), index)
+            if best is None or rank < best[0]:
+                best = (rank, question)
+    if best is None:
+        return None
+    return best[1], "%s %s" % (lead, one_line(best[1].reason or "") or _default_reason(best[1]))
 
 
 def _pick_scheduled(state: InterviewState, pool: _Pool) -> Optional[Tuple[Question, str]]:
@@ -486,13 +516,18 @@ def _claim_notes(book: _NoteBook, prep: Prep, state: InterviewState) -> None:
                     book.firm(check.status, "%s: %s%s" % (label, claim, why), list(check.evidence), fallback)
                     continue
                 hit = _claim_turn(state, p, check)
-                if hit is not None:
-                    turn, quote = hit
-                    book.firm(check.status, "%s and discussed in turn %d: %s%s" % (label, turn, claim, why),
-                              list(check.evidence) + [ev.answer(turn, quote)], fallback)
-                else:
+                if hit is None:
                     lead = "Checked in the code" if verified else "Contradicted by the code"
                     later.append(("%s, not yet discussed: %s%s" % (lead, claim, why), list(check.evidence)))
+                    continue
+                j, quote = hit
+                items = list(check.evidence) + [ev.answer(j.turn, quote)]
+                if verified and j.outcome not in ("strong", "partial"):
+                    later.append(("Checked in the code, but the answer in turn %d did not show it: %s" % (
+                        j.turn, claim), items))
+                else:
+                    book.firm(check.status, "%s and discussed in turn %d: %s%s" % (label, j.turn, claim, why),
+                              items, fallback)
             elif len(unverifiable) < _MAX_UNVERIFIABLE:
                 lead = "Not checkable in the code" if p.repo is not None else "No repository to check"
                 unverifiable.append(("%s: %s" % (lead, claim), [ev.resume(check.claim)] + list(check.evidence)))
@@ -517,24 +552,32 @@ def _coverage_notes(book: _NoteBook, prep: Prep, state: InterviewState) -> None:
         book.soft("No question yet about: %s." % ", ".join(quiet))
 
 
-def _claim_turn(state: InterviewState, p: ProjectPrep, check) -> Optional[Tuple[int, str]]:
-    """(turn, answer quote) of the first answered turn on this project that discussed the claim."""
+def _claim_turn(state: InterviewState, p: ProjectPrep, check) -> Optional[Tuple[Judgement, str]]:
+    """(judgement, answer quote) of the answered turn on this project that discussed the claim: a turn
+    whose question probed the claim, or whose answer names its key terms. A verified claim prefers a
+    strong or partial answer; a contradicted claim prefers the turn that probed it; then the earliest."""
     wanted = _claim_terms(check)
     need = min(2, len(wanted))
+    found: List[Tuple[Tuple[int, int, int], Judgement, str]] = []
     for j in state.judgements:
         answer = j.answer or ""
         if j.question is None or _is_empty(j) or not answer.strip() or not _same_project(j.question, p):
             continue
-        if check.status == "verified" and j.outcome == "contradicted":
-            continue
         pool = term_set(answer)
         hits = [t for t in wanted if fuzzy_member(t, pool) is not None]
         probe = j.question.kind in _PROBE_KINDS and _probes_claim(j.question, check)
-        if probe or (need and len(hits) >= need):
-            quote = (find_quote(answer, hits) if hits else None) or first_words(answer, 25)
-            if quote:
-                return j.turn, clip_quote(quote, 200)
-    return None
+        if not (probe or (need and len(hits) >= need)):
+            continue
+        quote = (find_quote(answer, hits) if hits else None) or first_words(answer, 25)
+        if not quote:
+            continue
+        good = 0 if j.outcome in ("strong", "partial") else 1
+        rank = (good, 0 if probe else 1, j.turn) if check.status == "verified" else (0 if probe else 1, good, j.turn)
+        found.append((rank, j, clip_quote(quote, 200)))
+    if not found:
+        return None
+    _rank, j, quote = min(found, key=lambda item: item[0])
+    return j, quote
 
 
 def _claim_terms(check) -> List[str]:
@@ -616,7 +659,7 @@ def _other_authors(repo, candidate: Optional[str], limit: int = 3) -> List[Any]:
     out = []
     for c in repo.commits:
         name = c.author_name or c.author_email
-        if not name or name == candidate or name in seen:
+        if not name or name in seen or (candidate and candidate in (c.author_name, c.author_email)):
             continue
         seen.add(name)
         out.append(c)
@@ -637,8 +680,8 @@ def _span_item(prep: Prep, repo, span) -> Optional[Dict[str, Any]]:
 
 def enough_evidence(prep: Prep, state: InterviewState) -> bool:
     """AI-only stop rule. Enough evidence when, after at least `ai_only_min_questions` questions, every
-    skill area, job fit (or every must-have requirement, through answered turns on projects that show
-    it) and every project with a repository is settled, and ownership has `ai_only_ownership_turns`
+    skill area, job fit (or every must-have requirement, through answered turns whose questions target or
+    name it) and every project with a repository is settled, and ownership has `ai_only_ownership_turns`
     answered turns; or when the last `empty_streak_stop` answers were all empty or "I don't know".
     Settled: an answered (non-empty) turn, or two turns, or no prepared question left for it, so a
     single empty answer never closes an area. Never before the first question."""
@@ -656,35 +699,51 @@ def _stop_reason(prep: Prep, state: InterviewState, pool: Optional[_Pool] = None
     if state.turn < int(heuristics.value("ai_only_min_questions")):
         return None
     pool = pool if pool is not None else _Pool(prep, state)
-    coverable = pool.coverable()
+    areas, projects = _open_points(prep, state, pool)
+    if areas or projects:
+        return None
     turns = _area_turns(state)
-    if not all(_settled(turns[area], area in coverable) for area in SKILL_AREAS):
-        return None
-    need = int(heuristics.value("ai_only_ownership_turns"))
     ownership = _answered_count(turns["ownership"])
-    if ownership < need and "ownership" in coverable:
-        return None
-    if _answered_count(turns["job_fit"]):
-        job = "job fit has an answered turn"
-    elif "job_fit" not in coverable:
-        job = "no job-fit question is left"
-    elif _musts_covered(prep, state):
-        job = "the must-have requirements are covered by answered turns"
-    elif len(turns["job_fit"]) >= 2:
-        job = "job fit was asked twice"
-    else:
-        return None
-    with_repo = [p for p in prep.projects if p.repo is not None]
-    for p in with_repo:
-        on_project = [j for j in state.judgements if j.question is not None and _same_project(j.question, p)]
-        if not _settled(on_project, pool.project_available(p)):
-            return None
     parts = ["each skill area has been asked", "ownership has %d answered turn%s" % (
-        ownership, "" if ownership == 1 else "s"), job]
-    if with_repo:
+        ownership, "" if ownership == 1 else "s"), _job_status(prep, state, turns, pool.coverable()) or ""]
+    if any(p.repo is not None for p in prep.projects):
         parts.append("every project with a repository was discussed")
     return one_line("Enough evidence after %d questions: %s and %s." % (state.turn, ", ".join(parts[:-1]),
                                                                       parts[-1]))
+
+
+def _open_points(prep: Prep, state: InterviewState, pool: _Pool) -> Tuple[List[str], List[ProjectPrep]]:
+    """What still keeps an AI-only interview open: areas (in AREAS order) and projects with a repository."""
+    coverable = pool.coverable()
+    turns = _area_turns(state)
+    wanted = {area for area in SKILL_AREAS if not _settled(turns[area], area in coverable)}
+    if _answered_count(turns["ownership"]) < int(heuristics.value("ai_only_ownership_turns")) \
+            and "ownership" in coverable:
+        wanted.add("ownership")
+    if _job_status(prep, state, turns, coverable) is None:
+        wanted.add("job_fit")
+    projects = []
+    for p in prep.projects:
+        if p.repo is None:
+            continue
+        on_project = [j for j in state.judgements if j.question is not None and _same_project(j.question, p)]
+        if not _settled(on_project, pool.project_available(p)):
+            projects.append(p)
+    return [a for a in AREAS if a in wanted], projects
+
+
+def _job_status(prep: Prep, state: InterviewState, turns: Dict[str, List[Judgement]],
+                coverable: Set[str]) -> Optional[str]:
+    """Why job fit no longer keeps the interview open, or None while it does."""
+    if _answered_count(turns["job_fit"]):
+        return "job fit has an answered turn"
+    if "job_fit" not in coverable:
+        return "no job-fit question is left"
+    if _musts_covered(prep, state):
+        return "the must-have requirements are covered by answered turns"
+    if len(turns["job_fit"]) >= 2:
+        return "job fit was asked twice"
+    return None
 
 
 def _settled(judgements: Sequence[Judgement], more_available: bool) -> bool:
@@ -702,14 +761,14 @@ def _musts_covered(prep: Prep, state: InterviewState) -> bool:
 
 
 def _covers(prep: Prep, j: Judgement, requirement) -> bool:
-    """An answered turn covers a requirement when its question targets it, or when its project shows
-    evidence for it."""
+    """An answered turn covers a requirement when its question targets it or names its label. Only the
+    question counts, never the answer, so naming requirements in an answer cannot end the interview."""
     if j.question is None or _is_empty(j):
         return False
     if j.question.requirement_id == requirement.id:
         return True
-    project = _project_of(prep, j.question)
-    return project is not None and requirement.id in (project.requirement_ids or [])
+    label = unique(terms(requirement.label or "")) or list(requirement.keywords[:1])
+    return group_present(label, term_set("%s %s" % (j.question.text or "", j.asked or "")))
 
 
 def heuristic_records(prep: Prep, state: InterviewState) -> List[HeuristicRecord]:
@@ -827,13 +886,6 @@ def _same_project(question: Question, p: ProjectPrep) -> bool:
     if question.project and question.project == p.project.name:
         return True
     return p.repo is not None and bool(question.repo) and question.repo == p.repo.name
-
-
-def _project_of(prep: Prep, question: Question) -> Optional[ProjectPrep]:
-    for p in prep.projects:
-        if _same_project(question, p):
-            return p
-    return None
 
 
 def _project_has_turn(state: InterviewState, p: ProjectPrep) -> bool:

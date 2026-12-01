@@ -1032,13 +1032,13 @@ def _plain_question(qid: str, area: str, project) -> Question:
                     kind="walkthrough", facts=[], min_facts=1, evidence=[])
 
 
-def _controlled_prep(impl, requirement_ids: bool):
+def _controlled_prep(impl):
     """candidate_01 (two projects with repositories) with a known bank: per project one question in each
-    area and a second ownership question."""
+    area and a second ownership question. Both projects show every must-have requirement in the code."""
     prep = prep_for(impl, "candidate_01")
     musts = [r.id for r in prep.jd.requirements if r.kind == "must"]
     assert musts and len(prep.projects) == 2
-    projects = [dataclasses.replace(p, requirement_ids=musts if requirement_ids else []) for p in prep.projects]
+    projects = [dataclasses.replace(p, requirement_ids=list(musts)) for p in prep.projects]
     bank = []
     for index, p in enumerate(projects):
         for area in AREAS + ("ownership",):
@@ -1054,7 +1054,7 @@ def _add_turn(state: InterviewState, question: Question, outcome: str = "strong"
 
 def test_enough_evidence_rules(stubs, monkeypatch):
     monkeypatch.setattr(stubs.questions, "schedule", lambda p: [], raising=False)
-    prep = _controlled_prep(stubs.questions, requirement_ids=False)
+    prep = _controlled_prep(stubs.questions)
     first = [q for q in prep.bank if q.project == prep.projects[0].project.name]
     other = [q for q in prep.bank if q.project == prep.projects[1].project.name and q.area == "understanding"][0]
     by_area = {}
@@ -1083,13 +1083,20 @@ def test_enough_evidence_rules(stubs, monkeypatch):
         _add_turn(state, question)
     assert not interview.enough_evidence(prep, state)
 
-    # Must-have requirements shown by the discussed projects replace a job-fit turn.
-    covered = _controlled_prep(stubs.questions, requirement_ids=True)
+    # Answered turns whose questions name every must-have requirement replace a job-fit turn. Projects
+    # that show the requirements in their code, or answers that name them, are not enough.
+    labels = [r.label for r in prep.jd.requirements if r.kind == "must"]
+    named = dataclasses.replace(plan[0], id="p0-named", text="How does %s show %s?" % (
+        prep.projects[0].project.name, ", ".join(labels)))
+    state = InterviewState(mode="ai_only")
+    for question in [named] + plan[1:] + [other]:
+        _add_turn(state, question)
+    assert interview.enough_evidence(prep, state)
+    assert "must-have requirements are covered" in interview._stop_reason(prep, state)
     state = InterviewState(mode="ai_only")
     for question in plan + [other]:
-        _add_turn(state, question)
-    assert interview.enough_evidence(covered, state)
-    assert not interview.enough_evidence(prep, state)
+        _add_turn(state, question, answer="I used %s." % ", ".join(labels))
+    assert not interview.enough_evidence(prep, state), "naming the requirements in an answer covers nothing"
 
     # An area without any question left does not hold the interview open.
     no_design = dataclasses.replace(prep, bank=[q for q in prep.bank if q.area != "design_reasoning"])
@@ -1103,7 +1110,7 @@ def test_enough_evidence_rules(stubs, monkeypatch):
 
 def test_a_single_empty_answer_does_not_settle_an_area(stubs, monkeypatch):
     monkeypatch.setattr(stubs.questions, "schedule", lambda p: [], raising=False)
-    base = _controlled_prep(stubs.questions, requirement_ids=False)
+    base = _controlled_prep(stubs.questions)
     p0 = base.projects[0]
     prep = dataclasses.replace(base, bank=base.bank + [_plain_question("p0-job_fit-extra", "job_fit", p0)])
     first: Dict[str, List[Question]] = {}
@@ -1129,6 +1136,76 @@ def test_a_single_empty_answer_does_not_settle_an_area(stubs, monkeypatch):
     for question in [first["design_reasoning"][0], first["ownership"][1], first["job_fit"][0], other]:
         _add_turn(state, question)
     assert not interview.enough_evidence(prep, state), "an empty ownership answer does not support ownership"
+
+
+def test_ai_only_targets_what_keeps_the_interview_open(stubs, monkeypatch):
+    prep = _controlled_prep(stubs.questions)
+    by: Dict[Tuple[int, str], List[Question]] = {}
+    for q in prep.bank:
+        by.setdefault((0 if q.project == prep.projects[0].project.name else 1, q.area), []).append(q)
+    order = [by[0, "understanding"][0], by[0, "ownership"][0], by[0, "design_reasoning"][0], by[0, "job_fit"][0],
+             by[1, "understanding"][0], by[0, "ownership"][1], by[1, "ownership"][0], by[1, "design_reasoning"][0],
+             by[1, "job_fit"][0]]
+    monkeypatch.setattr(stubs.questions, "schedule", lambda p: list(order), raising=False)
+    state, calls = run_interview(prep, "ai_only", lambda turn, q, text: "" if turn == 3 else "Some answer about it.")
+    asked_ids = [j.question.id for j in state.judgements]
+    assert asked_ids == [q.id for q in order[:6]] + [order[7].id], "the planned ownership question that no " \
+        "longer helps is skipped for the open design point"
+    final = [reply for name, reply in calls if name == "suggest"][-1]
+    assert final["question"] is None and final["reason"].startswith("Enough evidence after 7 questions")
+    targeted = [reply for name, reply in calls if name == "suggest"][6]
+    assert targeted["reason"].startswith("Still open before the interview can end: design reasoning.")
+
+
+def test_a_weak_answer_does_not_make_a_verified_claim_discussed(stubs):
+    prep, symbol = _claim_prep(stubs.questions)
+    project = prep.projects[0]
+    claim = project.claims[0]
+    answer = "%s calls %s." % (symbol.name, " and ".join(symbol.calls[:2]) or "nothing")
+
+    def question(qid):
+        return Question(id=qid, text="Tell me about %s (%s)." % (symbol.name, qid), reason="Test.",
+                        area="understanding", level=2, project=project.project.name, repo=project.repo.name,
+                        kind="free", facts=[], min_facts=1, evidence=[])
+
+    state = InterviewState(mode="copilot")
+    _add_turn(state, question("q:test:1"), "weak", answer)
+    prep.checker.add_answer(1, answer)
+    reply = interview.notes(prep, state)
+    check_notes(prep, reply, answered=True, turn=1)
+    weak = [n for n in reply["unclear"] if n["text"].startswith("Checked in the code, but the answer in turn 1 did "
+                                                               "not show it: ")]
+    assert weak and any(i["type"] == "answer" for i in weak[0]["evidence"])
+    assert not any(claim.claim[:40] in n["text"] for n in reply["verified"])
+    _add_turn(state, question("q:test:2"), "strong", answer)
+    prep.checker.add_answer(2, answer)
+    reply = interview.notes(prep, state)
+    check_notes(prep, reply, answered=True, turn=2)
+    assert any(claim.claim[:40] in n["text"] and "discussed in turn 2" in n["text"] for n in reply["verified"])
+
+
+def test_a_contradicted_claim_cites_the_turn_that_probed_it(stubs):
+    prep, _symbol = _claim_prep(stubs.questions)
+    project = prep.projects[0]
+    claim = project.claims[1]
+
+    def question(qid, kind, items):
+        return Question(id=qid, text="Question %s about the project?" % qid, reason="Test.", area="ownership",
+                        level=2, project=project.project.name, repo=project.repo.name, kind=kind, facts=[],
+                        min_facts=1, evidence=items)
+
+    state = InterviewState(mode="copilot")
+    first = "The zebra module talks to the quantum module."
+    _add_turn(state, question("q:test:keywords", "walkthrough", []), "strong", first)
+    prep.checker.add_answer(1, first)
+    second = "I wrote all of it over one weekend."
+    _add_turn(state, question("q:test:probe", "contradiction_probe", [ev.resume(claim.claim)]), "weak", second)
+    prep.checker.add_answer(2, second)
+    reply = interview.notes(prep, state)
+    check_notes(prep, reply, answered=True, turn=2)
+    hits = [n for n in reply["contradicted"] if claim.claim[:40] in n["text"]]
+    assert hits and "discussed in turn 2" in hits[0]["text"]
+    assert {"type": "answer", "turn": 2, "quote": second} in hits[0]["evidence"]
 
 
 def test_empty_streak_rule(stubs):
