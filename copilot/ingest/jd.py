@@ -1,12 +1,15 @@
 """Job description (Markdown) -> JobDescription: title, requirements (must / nice) and vagueness.
 
 Requirements are the bullets under a requirements-like heading ("Requirements", "Qualifications",
-"What you need", "What we are looking for", "Skills", "Must have", ...), in Markdown, ALL CAPS,
-bold or "Label:" form. Sub-labels set the kind: "Must have:", "Required:", "Minimum
-qualifications" give must; "Nice to have:", "Preferred:", "Bonus:", "Good to have:" give nice;
-without a split everything is must. "### Must have" sub-headings and numbered lists work the same
-way, and wrapped bullet lines are joined with one space. A section ends at the next heading of the
-same or a higher level, or at a heading such as "Responsibilities" or "What we offer".
+"What you need", "What we are looking for", "Skills", "Must have", ...), in Markdown (also
+underlined "Requirements" over "-----"), ALL CAPS, bold or "Label:" form. Sub-labels set the kind:
+"Must have:", "Required:", "Minimum qualifications" give must; "Nice to have:", "Preferred:",
+"Bonus:", "Good to have:" give nice; without a split everything is must. A sub-label with its
+items on the same line ("Preferred: AWS, GCP", "- **Must have:** Python, Django") gives one
+requirement per item. "### Must have" sub-headings and numbered lists work the same way, and
+wrapped bullet lines are joined with one space, indented or not. A section ends at the next
+heading of the same or a higher level, or at a heading such as "Responsibilities" or "What we
+offer".
 
 Without such a section, bullets anywhere that look like requirements (they mention experience,
 knowledge, being able to, or a technology) are used; without bullets, sentences that do.
@@ -33,6 +36,24 @@ _BULLET = re.compile(
     r"\s*(?P<text>\S.*?)\s*$"
 )
 _INLINE = re.compile(r"^(?:\*\*|__)?([^:*_]{2,40}?)(?:\*\*|__)?\s*:\s*(?:\*\*|__)?\s*(\S.*)$")
+# A label that only says which kind of requirement follows ("Preferred", "Must have", "Required
+# skills"), not one that names a requirement ("Experience required", "SQL").
+_SUB_LABEL = re.compile(
+    r"^(?:(?:minimum|basic|required|preferred|desired|additional|technical|key|core|other)\s+)?"
+    r"(?:must[\s-]*haves?|nice[\s-]*to[\s-]*haves?|good[\s-]*to[\s-]*haves?|great[\s-]*to[\s-]*haves?|"
+    r"required|requirements?|preferred|bonus(?:\s+points?)?|desired|desirable|optional|plus(?:es)?|minimum|"
+    r"essentials?|mandatory|skills?|qualifications?|(?:skills?|qualifications?)\s+required)$",
+    re.IGNORECASE,
+)
+# Label markup: "**SQL:**", "**Docker**:", "__Python:__", "`Go`:".
+_EMPHASIS_LABEL = re.compile(r"^(\*\*|__|\*|_|`)([^*_`]{1,40}?)(?::\1|\1\s*:)(?=[\s*_`]|$)")
+_INLINE_MARKS = re.compile(r"(\*\*|__|`)(.+?)\1")
+_BOLD_LINE = re.compile(r"^(?:\*\*|__).+(?:\*\*|__):?$")
+# Words a finished requirement does not end with: a bullet that ends with one goes on below.
+_CONNECTORS = frozenset(
+    "and or but nor so the a an with without to of in for which that using on at by from as into such "
+    "including via than plus like over under about across between through within per its their our your".split()
+)
 
 _REQ_TITLE = re.compile(
     r"requirement|qualification|what you(?:'ll| will)? need|what we(?:'re| are) looking for|looking for|"
@@ -100,6 +121,9 @@ _SOFT_PHRASES = re.compile(
 )
 # One- and two-letter language names that terms() cannot keep apart from ordinary words.
 _SHORT_LANGUAGES = re.compile(r"(?<![\w#+])(?:C#|F#|C|R|Go)(?![\w#+])")
+# Skill names that lexicon.TECH does not list, written the way that is never an ordinary word.
+_EXTRA_TECH = re.compile(r"(?<![\w#+.])(?:SQL|NoSQL|T-SQL|PL/SQL|HTML5?|CSS3?|REST(?:ful)?|GraphQL|Git|Linux|Unix)"
+                         r"(?![\w#+])")
 
 
 # ------------------------------------------------------------------------------------- helpers
@@ -144,6 +168,50 @@ def _next_nonblank(lines: List[str], start: int, limit: int = 20) -> Optional[st
     return None
 
 
+def _setext_level(lines: List[str], i: int) -> int:
+    """1 or 2 when line i is underlined with "===" or "---" (a Markdown setext heading), else 0."""
+    if i + 1 >= len(lines) or _BULLET.match(lines[i]):
+        return 0
+    under = lines[i + 1].strip()
+    if len(under) >= 3 and not under.strip("="):
+        return 1
+    if len(under) >= 3 and not under.strip("-"):
+        return 2
+    return 0
+
+
+def _open_end(text: str) -> bool:
+    """The bullet visibly goes on: it ends with a connector word ("... with Node.js and"), a comma,
+    "e.g.", a hyphen or a dash, or it leaves a bracket open."""
+    t = text.rstrip()
+    if not t:
+        return False
+    if t.count("(") > t.count(")") or t.count("[") > t.count("]"):
+        return True
+    if t[-1] in u",&([{-–—" or re.search(r"\b(?:e\.g|i\.e)\.?$", t, re.IGNORECASE):
+        return True
+    m = re.search(r"([A-Za-z]+)$", t)
+    return bool(m) and m.group(1) in _CONNECTORS  # lower case only
+
+
+def _sub_label(text: str) -> Optional[Tuple[str, str]]:
+    """(label, items) of a sub-label with its items on the same line, such as "Preferred: AWS, GCP"
+    or "**Must have:** Python, Django"; None for a requirement such as "SQL: joins"."""
+    m = _INLINE.match(text)
+    if not m:
+        return None
+    label = _clean(m.group(1))
+    if len(label.split()) > 5 or not _SUB_LABEL.match(label):
+        return None
+    return label, m.group(2)
+
+
+def _strip_marks(text: str) -> str:
+    """Text without Markdown emphasis or code marks ("**SQL**" -> "SQL", "**SQL" -> "SQL")."""
+    t = _INLINE_MARKS.sub(r"\2", text)
+    return t.strip().strip("*_`").strip().rstrip(":").strip()
+
+
 def _heading(lines: List[str], i: int) -> Optional[Tuple[int, str, str]]:
     """(level, text, style) of a heading line: "md" (# Title), "caps" (REQUIREMENTS), or "label"
     (**Requirements**, "Must have:", a short Title Case line over a list). None otherwise."""
@@ -156,6 +224,9 @@ def _heading(lines: List[str], i: int) -> Optional[Tuple[int, str, str]]:
         return len(m.group(1)), _clean(m.group(2)), "md"
     if _BULLET.match(raw):
         return None
+    level = _setext_level(lines, i)
+    if level and len(s.split()) <= 12:
+        return level, _clean(s), "md"
     m = re.match(r"^(?:\*\*|__)(.+?)(?:\*\*|__)\s*:?\s*$", s)
     if m and len(m.group(1).split()) <= 8:
         return 9, _clean(m.group(1)), "label"
@@ -171,17 +242,33 @@ def _heading(lines: List[str], i: int) -> Optional[Tuple[int, str, str]]:
     return None
 
 
-def _deeper(raw: str, indent: int) -> bool:
-    """An indented line (deeper than the bullet above it) that is not a Markdown heading."""
-    return len(raw) - len(raw.lstrip()) > indent and not _MD_HEADING.match(raw.strip())
+def _continues(pieces: List[str], indent: int, lines: List[str], i: int) -> bool:
+    """A plain line right after a bullet (no blank line between): the rest of that bullet, wrapped,
+    or a heading, a sub-label or a new paragraph.
 
-
-def _continues(pieces: List[str], indent: int, raw: str) -> bool:
-    """A plain line right after a bullet: part of that bullet (wrapped) or a new paragraph."""
+    An indented line continues the bullet. A Markdown heading, a "Label:" line, a bold line or a
+    sub-label with items ("Preferred: AWS") never does. A bullet that visibly goes on ("... such
+    as") keeps the line, and so does a line in lower case. A short line naming a section or a kind
+    ("Nice to have", "Responsibilities") or written in capitals is a heading. Any other line
+    continues a bullet that has no closing punctuation."""
+    raw = lines[i]
     s = raw.strip()
-    line_indent = len(raw) - len(raw.lstrip())
+    if len(raw) - len(raw.lstrip()) > indent:
+        return not _MD_HEADING.match(s)
+    if (_MD_HEADING.match(s) or _setext_level(lines, i) or s.endswith(":") or _BOLD_LINE.match(s)
+            or _sub_label(s) is not None):
+        return False
     last = pieces[-1].rstrip()
-    return line_indent > indent or not last.endswith((".", "!", "?", ":")) or s[:1].islower()
+    if _open_end(last) or s[:1].islower():
+        return True
+    words = s.split()
+    title = _clean(s)
+    if len(words) <= 6 and (_kind_of(title) or _is_req_title(title) or _is_other_title(title)):
+        return False
+    letters = [c for c in s if c.isalpha()]
+    if len(words) <= 6 and len(letters) >= 2 and not any(c.islower() for c in letters):
+        return False                                     # an ALL CAPS heading
+    return not last.endswith((".", "!", "?", ":"))
 
 
 def _list_items(text: str) -> List[str]:
@@ -224,9 +311,12 @@ def _from_sections(lines: List[str]) -> Tuple[_Found, List[str]]:
             if in_req and paragraphs and paragraphs[-1]:
                 paragraphs.append("")
             continue
+        if _RULE.match(s):
+            current = None        # a horizontal rule, or the underline of a heading
+            continue
         bullet = _BULLET.match(raw)
-        if not bullet and current is not None and _deeper(raw, current[2]):
-            current[0].append(s)  # an indented wrapped line, even when it looks like a short heading
+        if not bullet and current is not None and _continues(current[0], current[2], lines, i):
+            current[0].append(s)  # a wrapped line, even when it looks like a short heading ("Express")
             continue
         heading = None if bullet else _heading(lines, i)
         if heading is not None:
@@ -259,12 +349,18 @@ def _from_sections(lines: List[str]) -> Tuple[_Found, List[str]]:
                     in_req, req_level, kind = True, 99, k or "must"
                 current = None
                 continue
+            label = _sub_label(text)
+            if label is not None:  # "- Preferred: AWS, GCP", "- **Must have:** Python, Django"
+                k = _kind_of(label[0])
+                if not in_req:
+                    in_req, req_level, kind = True, 99, k or "must"
+                for item in _list_items(label[1]):
+                    found.append([[item], k or kind, 0])
+                current = None
+                continue
             current = [[text], kind, len(bullet.group("indent"))] if in_req else None
             if current is not None:
                 found.append(current)
-            continue
-        if current is not None and _continues(current[0], current[2], raw):
-            current[0].append(s)
             continue
         current = None
         inline = _INLINE.match(s)
@@ -282,7 +378,7 @@ def _from_sections(lines: List[str]) -> Tuple[_Found, List[str]]:
 
 
 def _looks_like_requirement(text: str) -> bool:
-    return bool(_REQ_CUE.search(text)) or bool(lexicon.tech_mentions(text))
+    return bool(_REQ_CUE.search(text) or lexicon.tech_mentions(text) or _EXTRA_TECH.search(text))
 
 
 def _from_bullets(lines: List[str]) -> _Found:
@@ -292,7 +388,7 @@ def _from_bullets(lines: List[str]) -> _Found:
     current: Optional[list] = None
     for i, raw in enumerate(lines):
         s = raw.strip()
-        if not s:
+        if not s or _RULE.match(s):
             current = None
             continue
         bullet = _BULLET.match(raw)
@@ -300,7 +396,7 @@ def _from_bullets(lines: List[str]) -> _Found:
             current = [[bullet.group("text")], kind, len(bullet.group("indent"))]
             candidates.append(current)
             continue
-        if current is not None and _deeper(raw, current[2]):
+        if current is not None and _continues(current[0], current[2], lines, i):
             current[0].append(s)
             continue
         heading = _heading(lines, i)
@@ -308,9 +404,6 @@ def _from_bullets(lines: List[str]) -> _Found:
             current = None
             k = _kind_of(heading[1])
             kind = k or ("must" if heading[2] in ("md", "caps") else kind)
-            continue
-        if current is not None and _continues(current[0], current[2], raw):
-            current[0].append(s)
             continue
         current = None
     out = []
@@ -330,7 +423,7 @@ def _from_sentences(lines: List[str], paragraphs: List[str]) -> _Found:
         first_title = True
         for i, raw in enumerate(lines):
             s = raw.strip()
-            if not s or _BULLET.match(raw):
+            if not s or _RULE.match(s) or _BULLET.match(raw):
                 source.append("")
                 continue
             if _heading(lines, i) is not None or (first_title and s.startswith("#")):
@@ -357,17 +450,21 @@ def _from_sentences(lines: List[str], paragraphs: List[str]) -> _Found:
 
 def requirement_label(text: str) -> str:
     """Short name of a requirement: the text before the first ":" when that part is at most 40
-    characters (or before a dash), else the first five words."""
+    characters (or before a dash), else the first five words; without Markdown marks, so
+    "**SQL:** joins" and "**Docker**: images" give "SQL" and "Docker"."""
     plain = text.strip()
-    m = re.match(r"^(.{1,40}?):(?:\s|$)", plain)
-    if m and _clean(m.group(1)):
-        return _clean(m.group(1))
+    m = _EMPHASIS_LABEL.match(plain)
+    if m and _strip_marks(m.group(2)):
+        return _strip_marks(m.group(2))
+    m = re.match(r"^(.{1,40}?):(?=[\s*_`]|$)", plain)
+    if m and _strip_marks(m.group(1)):
+        return _strip_marks(m.group(1))
     m = re.match(u"^(.{1,40}?)\\s+[\u2013\u2014-]\\s+", plain)
-    if m and len(m.group(1).split()) <= 5 and _clean(m.group(1)):
-        return _clean(m.group(1))
-    words = plain.split()
+    if m and len(m.group(1).split()) <= 5 and _strip_marks(m.group(1)):
+        return _strip_marks(m.group(1))
+    words = _INLINE_MARKS.sub(r"\2", plain).split()
     label = " ".join(words[:5]).rstrip(",;:.").strip()
-    return _clean(label) or label
+    return _strip_marks(label) or label
 
 
 def _keywords(label: str, text: str) -> List[str]:

@@ -29,6 +29,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Set, Tuple
 
+from .. import lexicon
 from ..model import Resume, ResumeProject
 from ..textutil import unique
 
@@ -47,8 +48,10 @@ _BULLET = re.compile(
 )
 _URL = re.compile(
     r"(?:https?://|www\.)[^\s<>\"'()\[\]{}|,]+"
-    r"|(?<![\w@.\-/])(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+([A-Za-z]{2,})(?=/)[^\s<>\"'()\[\]{}|,]*"
+    r"|(?<![\w@.\-/])(?P<host>(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+(?P<tld>[A-Za-z]{2,}))(?=/)"
+    r"(?P<path>[^\s<>\"'()\[\]{}|,]*)"
 )
+_SCHEME = re.compile(r"(?:https?://|www\.)", re.IGNORECASE)
 # "Node.js/Express" is not a link: a bare domain may not end in a source-file extension.
 _CODE_EXTENSIONS = frozenset(
     "js jsx ts tsx mjs cjs py java cpp cc cxx hpp hh h c cs go rs rb php md txt json html htm css scss sh "
@@ -60,9 +63,12 @@ _LINK_LABELS = frozenset(
 )
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 _PHONE = re.compile(r"(?<![\w.])\+?\d[\d ()-]{8,}\d(?![\w.])")
+# Words a finished bullet does not end with: a line that ends with one goes on below.
 _CONNECTORS = frozenset(
     "and or but so the a an with without to of in for which that using on at by from as into while then plus "
-    "including via than".split()
+    "including via than over under about across after before between through during per within against among "
+    "around behind beyond onto toward towards upon versus vs like whose where when who whom because if unless "
+    "until its their our my your his her these those such".split()
 )
 _DETAIL_LINE = re.compile(
     r"^(?:tech(?:nolog(?:y|ies))?(?:\s+stack)?|stack|tools?|built\s+with|made\s+with|languages?|frameworks?|"
@@ -85,12 +91,15 @@ _LINK_WORDS = re.compile(
 _MONTH_RE = (r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|"
              r"sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?")
 _YEAR_RE = r"(?:199\d|20[0-3]\d)"  # a fixed range: "Puzzle game 2048" holds no date
+_SEASON_RE = r"(?:spring|summer|fall|autumn|winter)"  # "Fall 2024" counts as the whole year
 _POINT_RE = (r"(?:{m}\s*,?\s*{y}|{m}\s*['\u2019]\s*\d{{2}}|(?:0?[1-9]|1[0-2])\s*[/.]\s*{y}"
-             r"|{y}\s*[/.-]\s*(?:0[1-9]|1[0-2])(?!\d)|{y})").format(m=_MONTH_RE, y=_YEAR_RE)
+             r"|{y}\s*[/.-]\s*(?:0[1-9]|1[0-2])(?!\d)|{s}\s+{y}|{y})").format(m=_MONTH_RE, y=_YEAR_RE, s=_SEASON_RE)
 _OPEN_RE = r"(?:present|current|now|ongoing|today|till\s+date|to\s+date)"
 _DASH_RE = u"\\s*(?:-{1,2}|\u2013|\u2014|\\bto\\b|\\buntil\\b|\\btill\\b)\\s*"
-_RANGE_RE = r"(?:{m}{d}{m}\s*,?\s*{y}|{p}(?:{d}(?:{p}|{o}))?)".format(
-    m=_MONTH_RE, d=_DASH_RE, y=_YEAR_RE, p=_POINT_RE, o=_OPEN_RE)
+# An academic year with a two-digit end, "2023-24"; "2023-12" stays a year and a month.
+_SHORT_RANGE_RE = u"{y}\\s*[-\u2013]\\s*(?:1[3-9]|[2-9]\\d)(?!\\d)".format(y=_YEAR_RE)
+_RANGE_RE = r"(?:{r}|{m}{d}{m}\s*,?\s*{y}|{p}(?:{d}(?:{p}|{o}))?)".format(
+    r=_SHORT_RANGE_RE, m=_MONTH_RE, d=_DASH_RE, y=_YEAR_RE, p=_POINT_RE, o=_OPEN_RE)
 _DATE_FULL = re.compile(r"^\s*(%s)\s*$" % _RANGE_RE, re.IGNORECASE)
 _DATE_END = re.compile(u"(?:^|(?<=[\\s|,;:(\\[\u2013\u2014-]))(%s)\\s*[)\\]]?\\s*$" % _RANGE_RE, re.IGNORECASE)
 _DATE_ANY = re.compile(r"(?<![A-Za-z0-9])(%s)(?![A-Za-z0-9])" % _RANGE_RE, re.IGNORECASE)
@@ -117,9 +126,9 @@ def _point(text: str) -> Optional[Tuple[Optional[int], Optional[int]]]:
     m = re.fullmatch(r"(%s)\s*[/.-]\s*(0[1-9]|1[0-2])" % _YEAR_RE, t)
     if m:
         return int(m.group(1)), int(m.group(2))
-    m = re.fullmatch(_YEAR_RE, t)
+    m = re.fullmatch(r"(?:%s\s+)?(%s)" % (_SEASON_RE, _YEAR_RE), t)
     if m:
-        return int(t), None
+        return int(m.group(1)), None
     m = re.fullmatch(_MONTH_RE, t)
     if m:
         return None, _MONTHS[t[:3]]
@@ -129,8 +138,9 @@ def _point(text: str) -> Optional[Tuple[Optional[int], Optional[int]]]:
 def parse_dates(text: Optional[str]) -> Tuple[Optional[YearMonth], Optional[YearMonth]]:
     """(start, end) as (year, month) from a date text such as "Jan 2026 - Mar 2026".
 
-    A year alone means January (start) or December (end); one month means start == end;
-    an open end ("present") gives end None. Returns (None, None) when the text holds no date.
+    A year alone (or a season such as "Fall 2024") means January (start) or December (end); one
+    month means start == end; an open end ("present") gives end None; "2023-24" is 2023 to 2024.
+    Returns (None, None) when the text holds no date.
     """
     if not text:
         return None, None
@@ -144,6 +154,14 @@ def parse_dates(text: Optional[str]) -> Tuple[Optional[YearMonth], Optional[Year
             if first[0] is None:
                 continue
             return (first[0], first[1] or 1), None
+        short = re.fullmatch(r"\s*(\d{2})\s*", right)
+        if short and first[0] is not None and first[1] is None:
+            end_year = first[0] // 100 * 100 + int(short.group(1))
+            if end_year < first[0]:
+                end_year += 100                     # "1999-00"
+            if end_year - first[0] <= 10:
+                return (first[0], 1), (end_year, 12)
+            continue
         second = _point(right)
         if second is None or second[0] is None:
             continue
@@ -162,11 +180,29 @@ def parse_dates(text: Optional[str]) -> Tuple[Optional[YearMonth], Optional[Year
 # -------------------------------------------------------------------------------- small helpers
 
 
+def _bare_link(host: str, tld: str, path: str) -> bool:
+    """Whether "host.tld/path" written without "https://" is a link ("github.com/x/y") and not a
+    technology name with a dot and a slash ("Node.js/Express", "Socket.io/Redis", "ASP.NET/C#").
+
+    A host in mixed case ("Socket.io") needs an owner and a repository after it; a single path
+    segment that names a technology ("socket.io/redis") is not a link either.
+    """
+    if tld.lower() in _CODE_EXTENSIONS or tld != tld.lower():
+        return False
+    segments = [p for p in path.rstrip(".,;:!?*_").split("/") if p]
+    lower = host == host.lower()
+    if lower and len(segments) >= 2:
+        return True
+    if not lower and len(segments) < 2:
+        return False
+    return not any("#" in seg or "+" in seg or lexicon.tech_mentions(seg) for seg in segments)
+
+
 def _urls(text: str) -> List[Tuple[int, int, str]]:
     """(start, end, url) of every link in the text; bare domains need a path ("host.tld/x")."""
     out = []
     for m in _URL.finditer(text):
-        if m.group(1) and m.group(1).lower() in _CODE_EXTENSIONS:
+        if m.group("host") is not None and not _bare_link(m.group("host"), m.group("tld"), m.group("path") or ""):
             continue
         url = m.group(0).rstrip(".,;:!?*_")
         if url:
@@ -341,7 +377,9 @@ def _accept(c: _Candidate, seen: bool, kind: str, ctx_md: int, ctx_style: str) -
 
     Inside a projects or skills section a line can also be a project title or a sub-label, so
     there a Title Case line is a heading only when the section's own heading was Title Case too
-    (resumes keep one heading style), and a projects section does not restart inside itself.
+    (resumes keep one heading style), an ALL CAPS line without a major section noun only when the
+    section's heading was ALL CAPS, a Markdown heading deeper than the section's is a project title,
+    and a projects section does not restart inside itself.
     """
     if not seen:
         return c.vocab  # before the first real heading only section words count (a name is not one)
@@ -351,6 +389,8 @@ def _accept(c: _Candidate, seen: bool, kind: str, ctx_md: int, ctx_style: str) -
                 return False  # "### Tlawng Raft" inside "## Projects" is a project title
             if c.vocab and not c.major and ctx_md and c.md_level > ctx_md:
                 return False  # "### Tools" inside "## Skills" is a sub-label
+            if kind == "projects" and ctx_md and c.md_level > ctx_md and "project" not in c.title.lower():
+                return False  # "### Research Tool" inside "## Projects" is a project title too
         return True
     if c.vocab:
         if kind in ("projects", "skills") and not c.caps:
@@ -358,10 +398,33 @@ def _accept(c: _Candidate, seen: bool, kind: str, ctx_md: int, ctx_style: str) -
                 return False
             if kind == "projects" and "project" in c.title.lower():
                 return False
+        if kind in ("projects", "skills") and c.caps and not c.major and ctx_style != "caps":
+            return False  # "COURSE PLATFORM" inside a Title Case "Projects" section is a project title
         return True
     if c.caps:
         return kind not in ("projects", "skills", "experience")
     return False
+
+
+# Sections whose heading may be followed by a link line (a profile, a credential, a paper).
+_LINKED_SECTIONS = frozenset("contact link profile publication certification certificate credential license "
+                             "reference patent".split())
+
+
+def _project_title_here(c: _Candidate, kind: str, lines: List[str], i: int, content: bool) -> bool:
+    """A heading-shaped line inside a projects section that is a project's title, such as
+    "RESEARCH TOOL" or "Hackathon Platform": the section's first line, or a line followed by a
+    repository link (a section heading is not followed by one)."""
+    if kind != "projects" or "project" in c.title.lower():
+        return False
+    if not content and not c.md_level:
+        return True
+    nxt = _next_nonblank(lines, i + 1, len(lines))
+    link = _link_line(nxt) if nxt is not None else None
+    if link is None or not _repo_like(link):
+        return False
+    words = {_singular(w) for w in re.split(r"[^a-z]+", c.title.lower()) if w}
+    return not (words & _LINKED_SECTIONS)
 
 
 @dataclass
@@ -376,12 +439,17 @@ class _Section:
 def _sections(lines: List[str]) -> List[_Section]:
     headings: List[Tuple[int, _Candidate]] = []
     seen, kind, ctx_md, ctx_style = False, "header", 0, ""
+    content = False  # a non-blank line since the last heading
     for i, raw in enumerate(lines):
         c = _heading_candidate(raw)
-        if c is None or not _accept(c, seen, kind, ctx_md, ctx_style):
+        if (c is None or not _accept(c, seen, kind, ctx_md, ctx_style)
+                or _project_title_here(c, kind, lines, i, content)):
+            if raw.strip() and not _RULE.match(raw.strip()):
+                content = True
             continue
         headings.append((i, c))
         seen, kind, ctx_md, ctx_style = True, _section_kind(c.title), c.md_level, _style(c)
+        content = False
     first = headings[0][0] if headings else len(lines)
     sections = [_Section(None, "header", None, 0, first)]
     for n, (i, c) in enumerate(headings):
@@ -400,8 +468,17 @@ _URL_LABEL = re.compile(
 )
 
 
+def _inside_brackets(text: str, pos: int) -> bool:
+    head = text[:pos]
+    return head.count("(") > head.count(")") or head.count("[") > head.count("]")
+
+
 def _find_dates(work: str, lenient: bool) -> Optional[Tuple[str, str]]:
-    """(dates_text, rest of the text) when the title holds dates, else None."""
+    """(dates_text, rest of the text) when the title holds dates, else None.
+
+    A date inside brackets with other words ("(Summer Internship 2024)") is cut out of the
+    brackets, so that the rest keeps balanced brackets.
+    """
     last = None
     for m in _PAREN.finditer(work):
         if _DATE_FULL.match(m.group(1)):
@@ -413,9 +490,9 @@ def _find_dates(work: str, lenient: bool) -> Optional[Tuple[str, str]]:
         for k in range(len(segments) - 1, -1, -1):
             if _DATE_FULL.match(segments[k]):
                 return segments[k].strip(), "|".join(segments[:k] + segments[k + 1:])
-    m = _DATE_END.search(work)
-    if m:
-        return m.group(1).strip(), work[:m.start(1)]
+    end = _DATE_END.search(work)
+    if end and not _inside_brackets(work, end.start(1)):
+        return end.group(1).strip(), work[:end.start(1)]
     if lenient:
         for m in _PAREN.finditer(work):
             d = _DATE_ANY.search(m.group(1))
@@ -423,6 +500,8 @@ def _find_dates(work: str, lenient: bool) -> Optional[Tuple[str, str]]:
                 inner = (m.group(1)[:d.start()] + m.group(1)[d.end():]).strip(u" ,;-\u2013\u2014")
                 replacement = "(%s)" % inner if inner else " "
                 return d.group(1).strip(), work[:m.start()] + replacement + work[m.end():]
+    if end:
+        return end.group(1).strip(), work[:end.start(1)]
     return None
 
 
@@ -447,6 +526,8 @@ def _parse_title(text: str) -> Tuple[str, str, Optional[str], Optional[str]]:
     work = _TITLE_PREFIX.sub("", work)
     found = _urls(work)
     url = _best_url(found)
+    if url is not None and not _repo_like(url) and not _SCHEME.match(url):
+        url = None  # a bare "host.tld/x" inside a title is not taken as the project's link
     for start, end, _url in reversed(found):
         work = _URL_LABEL.sub("", work[:start]) + " " + work[end:]
     work = re.sub(r"\[([^\]]*)\]\(\s*\)", r"\1", work)
@@ -502,13 +583,129 @@ def _title_score(s: str, nxt: Optional[str]) -> int:
     return _own_title_score(s) + (3 if nxt is not None and _link_line(nxt) is not None else 0)
 
 
-def _continues_bullet(previous: str, s: str, nxt: Optional[str]) -> bool:
-    """A non-indented line right after a bullet: a wrapped continuation (True) or a new title."""
-    score = _title_score(s, nxt)
-    score += 2 if previous.rstrip().endswith((".", "!", "?")) else -3
-    if s.split()[0].lower() in _CONNECTORS:
-        score -= 1
-    return score < 2
+# A text column is never narrower than this many characters, so a shorter line was not wrapped.
+_MIN_WRAP = 30
+_BOLD_START = re.compile(r"^(\*\*|__)(?=\S)(.+?)(?<=\S)\1")
+
+
+def _name_like(name: str, colon: bool) -> bool:
+    """A project name before a title separator: up to six words, starting with a capital, a digit
+    or markup, or (before a dash or a bar, not a colon) a single lower-case word such as
+    "selfchat" that is not a connector ("exports: trims ..." is the rest of a sentence)."""
+    words = name.split()
+    if not words or len(words) > 6:
+        return False
+    first = words[0].lstrip("*_`[(\"'")
+    if not first:
+        return False
+    if first[0].isupper() or first[0].isdigit() or name[0] in "*_`[":
+        return True
+    return (not colon and len(words) == 1 and bool(re.fullmatch(r"[a-z][a-z0-9._-]*", first))
+            and first not in _CONNECTORS)
+
+
+def _named(s: str) -> bool:
+    """The line has the "Name - tagline" shape: a short name before a title separator."""
+    m = _NAME_SEP.search(s)
+    return bool(m) and m.start() > 0 and _name_like(s[:m.start()].strip(), m.group(0).strip() == ":")
+
+
+def _caps_shape(s: str) -> bool:
+    letters = [c for c in s if c.isalpha()]
+    return len(letters) >= 2 and not any(c.islower() for c in letters) and len(s.split()) <= 8
+
+
+def _bare_shape(s: str) -> bool:
+    """A short plain title such as "Weather App": no separator, dates, link or final punctuation,
+    and not ALL CAPS ("SSH" left alone on a line is the end of a wrapped bullet)."""
+    words = s.split()
+    return (0 < len(words) <= 4 and (s[0].isupper() or s[0].isdigit()) and s[-1] not in ".,;:!?"
+            and any(c.islower() for c in s) and _NAME_SEP.search(s) is None
+            and _find_dates(s, lenient=False) is None and not _urls(s))
+
+
+def _same_shape(s: str, title_line: str, full: bool) -> bool:
+    """The line is shaped like the current project's own title, as the titles of one resume are:
+    both bold, both a short plain name, or both ALL CAPS (only when the line above had room for the
+    line's first word: after a full line an ALL CAPS word is more likely a wrapped acronym)."""
+    md = _MD_HEADING.match(title_line)
+    title = _strip_bullet(md.group(2) if md else title_line)
+    if not title:
+        return False
+    if _caps_shape(s) and _caps_shape(title):
+        return not full
+    if _BOLD_START.match(s) and _BOLD_START.match(title):
+        return True
+    return _bare_shape(s) and _bare_shape(title)
+
+
+def _marker_number(marker: str) -> int:
+    """The number of a numbered bullet marker ("3." -> 3, "(2)" -> 2), 0 for other markers."""
+    m = re.match(r"\(?(\d+)", marker)
+    return int(m.group(1)) if m else 0
+
+
+def _open_ended(text: str) -> bool:
+    """The bullet visibly goes on: it ends with a connector word ("... with Node.js and"), a comma,
+    a hyphen or a dash, or it leaves a bracket open."""
+    t = text.rstrip()
+    if not t:
+        return False
+    if _inside_brackets(t, len(t)):
+        return True
+    if t[-1] in u",&([{-–—":
+        return True
+    m = re.search(r"([A-Za-z]+)$", t)
+    return bool(m) and m.group(1) in _CONNECTORS  # lower case only: "Plan A" does not go on
+
+
+def _continues_bullet(current: "_Project", s: str, nxt: Optional[str], following: Optional[str], last_line: str,
+                      width: int) -> bool:
+    """A non-indented plain line right after a bullet of the current project: a wrapped
+    continuation (True) or a new title.
+
+    `nxt` is the next non-blank line, `following` the line right below when it is plain text (not
+    blank, a bullet or a link), `last_line` the physical line just above (as written) and `width`
+    the longest bullet line of the section.
+
+    In order: a link line below, numbered bullets that start again at 1 below, "Name - tagline
+    (dates)" or a bold name start a project. A line in lower case continues the bullet (unless it
+    is "name - tagline" after a finished bullet). A bullet that visibly goes on keeps the line,
+    unless the bullet's line is too short to have been wrapped and the line looks like a title. A
+    line that ends a sentence continues it. Dates, "Name - tagline", a link or a title shaped like
+    the current project's start a project. A line followed by a lower-case line is the middle of a
+    wrapped sentence. After a finished bullet a short line starts a project; otherwise the line
+    continues the bullet only when the bullet's line was long enough to have been wrapped before
+    the line's first word.
+    """
+    previous = current.bullets[-1]
+    words = s.split()
+    if nxt is not None and _link_line(nxt) is not None:
+        return False                              # a link line follows a title, never a wrapped line
+    below = _BULLET.match(nxt) if nxt is not None else None
+    if below and current.bullet_number > 1 and _marker_number(below.group("marker")) == 1:
+        return False                              # "1." again below: a new project's list
+    dated = _find_dates(s, lenient=False) is not None
+    named = _named(s)
+    if (dated and named) or _BOLD_START.match(s):
+        return False
+    open_ended = _open_ended(previous)
+    if s[0].islower() and not (named and not open_ended):
+        return True
+    span = len(last_line.rstrip()) + 1 + len(words[0])  # the bullet's line with the next word added
+    full = span > max(width, _MIN_WRAP)                  # that word did not fit: the line was wrapped
+    shaped = named or dated or bool(_urls(s)) or _same_shape(s, current.title_line, full)
+    if open_ended:
+        return not (shaped and span < _MIN_WRAP)
+    if s.rstrip().endswith((".", "!", "?", ",", ";")):
+        return True
+    if shaped:
+        return False
+    if following is not None and following[0].islower():
+        return True
+    if previous.rstrip().endswith((".", "!", "?")):
+        return len(words) > 12
+    return span >= max(_MIN_WRAP, 0.8 * width)
 
 
 def _is_description(s: str, nxt: Optional[str]) -> bool:
@@ -547,6 +744,7 @@ class _Project:
     url: Optional[str]
     bullets: List[str] = field(default_factory=list)
     bullet_indent: int = 0
+    bullet_number: int = 0  # number of the last bullet when the bullets are numbered ("3." -> 3)
 
     def resume_project(self) -> ResumeProject:
         start, end = parse_dates(self.dates_text)
@@ -593,12 +791,35 @@ def _title_bullets(lines: List[str], start: int, end: int) -> Set[int]:
     return {i for i, _, _ in bullets}
 
 
+def _line_above(lines: List[str], i: int, start: int) -> str:
+    """The nearest non-blank line above line i (rules skipped), as written; "" when there is none."""
+    for j in range(i - 1, start - 1, -1):
+        s = lines[j].strip()
+        if s and not _RULE.match(s):
+            return lines[j].rstrip("\r")
+    return ""
+
+
+def _plain_below(lines: List[str], i: int, end: int) -> Optional[str]:
+    """Line i + 1 (stripped) when it is plain text: not blank, a rule, a bullet or a link line."""
+    if i + 1 >= end:
+        return None
+    s = lines[i + 1].strip()
+    if not s or _RULE.match(s) or _BULLET.match(lines[i + 1]) or _link_line(s) is not None:
+        return None
+    return s
+
+
 def _parse_block(lines: List[str], start: int, end: int) -> Tuple[List[_Project], Dict[int, str]]:
     """Projects of one section, and the role of each line: title, link, bullet, cont, desc, date,
     tagline or rule."""
     projects: List[_Project] = []
     roles: Dict[int, str] = {}
     titles = _title_bullets(lines, start, end)
+    # The section's text width, to tell a wrapped line from a short one: its longest bullet line
+    # (or its longest line when it has no bullets).
+    body = [lines[j].rstrip() for j in range(start, end) if _BULLET.match(lines[j])]
+    width = max([len(line) for line in body or lines[start:end]] + [0])
     current: Optional[_Project] = None
     previous: Optional[str] = None  # role of the previous non-blank line
     gap = True                      # a blank line since that line
@@ -616,17 +837,20 @@ def _parse_block(lines: List[str], start: int, end: int) -> Tuple[List[_Project]
         bullet = _BULLET.match(raw)
         link = _link_line(s)
         if link is not None:
-            if current is not None and current.url is None:
+            # a repository link line replaces a demo link taken from the title line
+            if current is not None and (current.url is None or (_repo_like(link) and not _repo_like(current.url))):
                 current.url = link
             roles[i], previous, gap = "link", "link", False
             continue
         if bullet and i not in titles and current is not None:
             current.bullets.append(bullet.group("text"))
             current.bullet_indent = len(bullet.group("indent"))
+            current.bullet_number = _marker_number(bullet.group("marker"))
             roles[i], previous, gap = "bullet", "bullet", False
             continue
         if not bullet and current is not None and not _MD_HEADING.match(s):
-            role = _follow_up(current, s, indent, nxt, previous, gap)
+            role = _follow_up(current, s, indent, nxt, previous, gap,
+                              (_plain_below(lines, i, end), _line_above(lines, i, start), width))
             if role is not None:
                 roles[i], gap = role, False
                 previous = "desc" if role == "desc" or (role == "cont" and previous == "desc") else (
@@ -644,10 +868,13 @@ def _parse_block(lines: List[str], start: int, end: int) -> Tuple[List[_Project]
 
 
 def _follow_up(current: _Project, s: str, indent: int, nxt: Optional[str], previous: Optional[str],
-               gap: bool) -> Optional[str]:
-    """Role of a plain line inside the current project, or None when it starts a new project."""
+               gap: bool, layout: Tuple[Optional[str], str, int]) -> Optional[str]:
+    """Role of a plain line inside the current project, or None when it starts a new project.
+
+    `layout` is (the plain line right below, the line just above, the section's text width)."""
+    following, last_line, width = layout
     if previous in ("bullet", "cont") and not gap and current.bullets:
-        if indent > current.bullet_indent or _continues_bullet(current.bullets[-1], s, nxt):
+        if indent > current.bullet_indent or _continues_bullet(current, s, nxt, following, last_line, width):
             current.bullets[-1] = current.bullets[-1] + " " + s
             return "cont"
     if previous in ("title", "date", "tagline") and not gap and not current.bullets and current.url is None:
@@ -666,7 +893,8 @@ def _follow_up(current: _Project, s: str, indent: int, nxt: Optional[str], previ
             and previous in ("title", "link", "desc", "date", "tagline", "label") and _own_title_score(s) < 3):
         return "label"  # "Key features:" over the bullets of the same project
     if previous == "desc" and not gap and current.bullets and _DETAIL_LINE.match(s) is None:
-        if not current.bullets[-1].rstrip().endswith((".", "!", "?", ":")) and _title_score(s, nxt) < 2:
+        if (not current.bullets[-1].rstrip().endswith((".", "!", "?", ":"))
+                and _continues_bullet(current, s, nxt, following, last_line, width)):
             current.bullets[-1] = current.bullets[-1] + " " + s
             return "cont"
     if _is_description(s, nxt):

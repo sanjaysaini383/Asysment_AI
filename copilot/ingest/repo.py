@@ -238,8 +238,9 @@ def _is_ident_char(ch: str) -> bool:
     return ch.isalnum() or ch in "_$"
 
 
-def _match(code: str, pos: int, open_ch: str = "(", close_ch: str = ")", limit: int = 20000) -> int:
-    """Index of the bracket closing the one at `pos`, or -1."""
+def _match(code: str, pos: int, open_ch: str = "(", close_ch: str = ")", limit: int = 4000) -> int:
+    """Index of the bracket closing the one at `pos` within `limit` characters, or -1. The default
+    limit fits any real parameter list; pass a larger one for spans that may be long (call bodies)."""
     if pos < 0 or pos >= len(code) or code[pos] != open_ch:
         return -1
     depth = 0
@@ -455,6 +456,13 @@ def _is_config_name(lower: str, dirs: List[str]) -> bool:
     return bool(dirs) and dirs[0] in _CONFIG_DIRS
 
 
+def _looks_minified(data: Optional[bytes]) -> bool:
+    """Generated (minified or bundled) JS/CSS: very long lines on average."""
+    if not data or len(data) < 2000:
+        return False
+    return len(data) / (data.count(b"\n") + 1) > 250
+
+
 def _mostly_symbols(data: Optional[bytes]) -> bool:
     """True for text that is mostly numbers and punctuation (traces, expected outputs), not prose."""
     if not data:
@@ -474,7 +482,7 @@ def _classify(path: str, binary: bool, language: str, data: Optional[bytes] = No
     dirs = [d.lower() for d in parts[:-1]]
     ext = _ext(lower)
     stem = lower[:len(lower) - len(ext)] if ext else lower
-    if _vendored(path):
+    if _vendored(path) or (language in ("javascript", "typescript", "css") and _looks_minified(data)):
         return "other"
     in_test = any(d in _TEST_DIRS for d in dirs)
     in_data = any(d in _DATA_DIRS for d in dirs)
@@ -1353,7 +1361,8 @@ def _js_fn_value(code: str, p: int, pairs: Dict[int, int]) -> Optional[Tuple[int
 
 
 def _js_decl_start(code: str, pos: int) -> int:
-    line_start = code.rfind("\n", 0, pos) + 1
+    """Start of `export`/`async`/... words just before a declaration on the same line."""
+    line_start = max(code.rfind("\n", max(0, pos - 80), pos) + 1, pos - 80)
     m = re.search(r"(?:(?:export|default|async|declare)\s+)+$", code[line_start:pos])
     return line_start + m.start() if m else pos
 
@@ -1498,7 +1507,7 @@ def _js_symbols(src: _Src) -> List[_Sym]:
             if not name:
                 return
             lp = code.find("(", m.start())
-            rp = _match(code, lp)
+            rp = _match(code, lp, limit=200000)   # test bodies do not overlap: linear in total
             end = rp if rp >= 0 else close
             line_end = code.find("\n", m.start())
             out.append(_mk(src, name, "function", m.start(), -1, line_end if line_end >= 0 else n, close + 1, end,
@@ -1657,7 +1666,7 @@ def _java_symbols(src: _Src) -> List[_Sym]:
 
 def _java_type_start(code: str, pos: int) -> int:
     """Start of a type declaration including its modifiers on the same line (annotations excluded)."""
-    line_start = code.rfind("\n", 0, pos) + 1
+    line_start = max(code.rfind("\n", max(0, pos - 160), pos) + 1, pos - 160)
     m = re.search(r"(?:(?:public|protected|private|internal|static|final|abstract|sealed|non-sealed|strictfp|"
                   r"partial|readonly|unsafe|new|file)\s+)+$", code[line_start:pos])
     return line_start + m.start() if m else pos
@@ -1672,7 +1681,9 @@ _C_TYPEDEF_ANON = re.compile(r"(?<![\w$])typedef\s+(struct|union|enum)\s*\{")
 _C_TYPEDEF_NAME = re.compile(r"\s*([A-Za-z_]\w*)\s*;")
 _C_NAMESPACE = re.compile(r"(?<![\w$])(?:inline\s+)?namespace(?:\s+([A-Za-z_][\w:]*))?\s*\{")
 _C_EXTERN = re.compile(r"(?<![\w$])extern\s*\"[^\"\n]*\"\s*\{")
-_C_FUNC = re.compile(r"(?<![\w$])((?:[A-Za-z_]\w*\s*::\s*)*~?\s*[A-Za-z_]\w*)\s*\(")
+# A match must start at an identifier or '~' (never inside whitespace): with a leading optional
+# whitespace run, every offset of a long blanked comment would rescan it (quadratic time).
+_C_FUNC = re.compile(r"(?<![\w$])((?:[A-Za-z_]\w*\s*::\s*)*(?:~\s*)?[A-Za-z_]\w*)\s*\(")
 _C_OPERATOR = re.compile(r"(?<![\w$])((?:[A-Za-z_]\w*\s*::\s*)*operator\s*(?:\(\s*\)|\[\s*\]|==|!=|<=|>=|<<|>>|\+=|-=|"
                          r"\*=|/=|->|\+\+|--|&&|\|\||[-+*/%<>=!&|^~]))\s*\(")
 _C_TEST_MACRO = re.compile(r"(?<![\w$])(TEST|TEST_F|TEST_P|TYPED_TEST|TYPED_TEST_P|BOOST_AUTO_TEST_CASE|"
@@ -2057,6 +2068,24 @@ def _kw_after_params(code: str, rp: int, lang: str) -> Tuple[int, int]:
     return -1, -1
 
 
+def _header_end(code: str, pos: int) -> int:
+    """Last character of a declaration header without a body (primary constructor included)."""
+    n = len(code)
+    k = _skip_ws(code, pos)
+    if k < n and code[k] == "<":
+        close = _match_angle(code, k)
+        k = _skip_ws(code, close + 1) if close >= 0 else k
+    if k < n and code[k] == "(":
+        close = _match(code, k)
+        if close >= 0:
+            k = close + 1
+    newline = code.find("\n", k)
+    end = (n if newline < 0 else newline) - 1
+    while end > pos and code[end].isspace():
+        end -= 1
+    return max(end, pos - 1)
+
+
 def _rust_type_name(kw: str, head: str) -> Optional[str]:
     text = _strip_angles(head)
     if kw == "impl":
@@ -2101,7 +2130,13 @@ def _kw_symbols(src: _Src) -> List[_Sym]:
             else:
                 name = m.group("name")
                 b = _find_body_brace(code, m.end(), 800, line_bound=lang == "kotlin")
-            if not name or b < 0:
+            if not name:
+                return
+            if b < 0:
+                if lang == "kotlin" and kw == "class":   # a class without a body: `data class P(val x: Int)`
+                    end = _header_end(code, m.end())
+                    out.append(_mk(src, name, "class", m.start(), m.start("name"), end + 1, end, end,
+                                   container_of(stack)))
                 return
             scope[b] = ("class", name) if kw != "mod" else ("ns", name)
             if kw in ("impl", "extension", "mod"):
@@ -2340,6 +2375,13 @@ def _is_literal(value: str, lang: str, nested: bool = False) -> bool:
     return _scalar_literal(v)
 
 
+_CONST_HINTS = {
+    "javascript": ("const", "static"), "typescript": ("const", "static"), "java": ("final",),
+    "csharp": ("const", "readonly"), "c": ("const", "#"), "cpp": ("const", "#"), "go": ("const", ")"),
+    "rust": ("const", "static"), "kotlin": ("const",), "php": ("const",),
+}
+
+
 def _code_end(code_line: str) -> int:
     return len(code_line.rstrip())
 
@@ -2350,8 +2392,13 @@ def _file_constants(src: _Src) -> List[Tuple[str, str, int]]:
     lines = src.code_lines()
     out: List[Tuple[str, str, int]] = []
     in_go_block = False
+    keywords = _CONST_HINTS.get(lang, ())
     for i in range(min(src.n, len(lines))):
         cl = lines[i]
+        # A constant definition is short and carries a hint word ("const", "final", ...; nothing for
+        # Python, whose names are checked below); other lines never reach the backtracking regexes.
+        if len(cl) > 400 or (keywords and not any(k in cl for k in keywords) and not in_go_block):
+            continue
         raw = _nocr(src.lines[i])
         if lang == "python":
             head = cl.lstrip()[:1]
@@ -2928,7 +2975,7 @@ def _parse_setup_py(src: _Src, deps: _Deps) -> None:
         return
     m = re.search(r"\binstall_requires\s*=\s*\[", code)
     if m:
-        close = _match(code, m.end() - 1, "[", "]")
+        close = _match(code, m.end() - 1, "[", "]", limit=200000)
         segment_end = close if close > 0 else len(code)
         for sm in re.finditer(r"(['\"])([^'\"\n]+)\1", src.text[m.end():segment_end]):
             name = _pep508_name(sm.group(2))
@@ -3238,11 +3285,13 @@ def _suspicious(srcs: List[_Src], blocks: Dict[str, List[Tuple[int, int]]], comm
 
 
 def _vocabulary(files: List[FileInfo], symbols: List[Symbol], constants: List[Constant],
-                dependencies: List[Dependency], summary: Optional[TextSpan],
-                headings: List[TextSpan]) -> List[str]:
+                dependencies: List[Dependency], summary: Optional[TextSpan], headings: List[TextSpan],
+                blocks: Dict[str, List[Tuple[int, int]]]) -> List[str]:
+    """Terms of identifiers, file names, dependencies and the README summary and headings. Names
+    defined inside instruction-like blocks are left out (the summary and headings never overlap them)."""
     texts: Set[str] = set()
-    texts.update(s.name for s in symbols)
-    texts.update(c.name for c in constants)
+    texts.update(s.name for s in symbols if not _in_blocks(s.start_line, blocks.get(s.path, ())))
+    texts.update(c.name for c in constants if not _in_blocks(c.line, blocks.get(c.path, ())))
     texts.update(d.name for d in dependencies)
     for f in files:
         if _vendored(f.path):
@@ -3336,6 +3385,23 @@ def _read_files(repo_path: str, selected: List[str], sizes: Dict[str, int]
     return blobs, counts
 
 
+def _guarded(label: str, default, func, *args):
+    """Run one analysis step; an unexpected failure is recorded in _LAST_ERRORS and `default` used,
+    so one odd file or input never stops the preparation of an interview."""
+    try:
+        return func(*args)
+    except Exception as exc:
+        _LAST_ERRORS.append((label, "%s: %r" % (getattr(func, "__name__", "step"), exc)))
+        return default
+
+
+def _history(path: str):
+    try:
+        return gitrepo.log(path)
+    except gitrepo.GitError:
+        return []
+
+
 def analyze_repo(name: str, path: str, url: str) -> RepoFacts:
     """Facts about one repository, read from branch `main` through git (never the working tree)."""
     del _LAST_ERRORS[:]
@@ -3363,7 +3429,7 @@ def analyze_repo(name: str, path: str, url: str) -> RepoFacts:
 
     blocks: Dict[str, List[Tuple[int, int]]] = {}
     for src in srcs:
-        found = sanitize.find_blocks(src.text)
+        found = _guarded(src.path, [], sanitize.find_blocks, src.text)
         if found:
             blocks[src.path] = found
     readme = _find_readme(files)
@@ -3371,8 +3437,8 @@ def analyze_repo(name: str, path: str, url: str) -> RepoFacts:
     headings: List[TextSpan] = []
     readme_src = next((s for s in srcs if s.path == readme), None)
     if readme_src is not None:
-        summary = _readme_summary(readme_src, blocks.get(readme_src.path, []))
-        headings = _readme_headings(readme_src, blocks.get(readme_src.path, []))
+        summary = _guarded("readme", None, _readme_summary, readme_src, blocks.get(readme_src.path, []))
+        headings = _guarded("readme", [], _readme_headings, readme_src, blocks.get(readme_src.path, []))
 
     for src in srcs:
         if src.kind in ("code", "test", "config"):
@@ -3380,22 +3446,17 @@ def analyze_repo(name: str, path: str, url: str) -> RepoFacts:
     found_syms: Dict[str, List[_Sym]] = {}
     for src in srcs:
         if src.kind in ("code", "test") and src.code is not None:
-            try:
-                found_syms[src.path] = _symbols_for(src)
-            except Exception as exc:  # one odd file must not stop the analysis
-                _LAST_ERRORS.append((src.path, "symbols: %r" % (exc,)))
-    symbols, test_count = _assemble_symbols(srcs, found_syms)
-    constants = _constants(srcs, symbols)
-    todo_items = _todo_items(srcs, blocks)
-    manifests, dependencies, deps = _dependencies(srcs, files)
-    entry_points = _entry_points(srcs, symbols, deps)
-    try:
-        commits = gitrepo.log(path)
-    except gitrepo.GitError:
-        commits = []
-    suspicious = _suspicious(srcs, blocks, commits)
-    languages, primary = _languages(files)
-    vocabulary = _vocabulary(files, symbols, constants, dependencies, summary, headings)
+            found_syms[src.path] = _guarded(src.path, [], _symbols_for, src)
+    symbols, test_count = _guarded("symbols", ([], 0), _assemble_symbols, srcs, found_syms)
+    constants = _guarded("constants", [], _constants, srcs, symbols)
+    todo_items = _guarded("todo items", [], _todo_items, srcs, blocks)
+    manifests, dependencies, deps = _guarded("dependencies", ([], [], _Deps()), _dependencies, srcs, files)
+    entry_points = _guarded("entry points", [], _entry_points, srcs, symbols, deps)
+    commits = _guarded("history", [], _history, path)
+    suspicious = _guarded("suspicious", [], _suspicious, srcs, blocks, commits)
+    languages, primary = _guarded("languages", ({}, None), _languages, files)
+    vocabulary = _guarded("vocabulary", [], _vocabulary, files, symbols, constants, dependencies, summary,
+                          headings, blocks)
 
     cache: Dict[str, str] = {}
     budget = _CACHE_BUDGET_BYTES
@@ -3469,7 +3530,8 @@ def read_text(facts: RepoFacts, path: str) -> str:
     if data is None or (info is None and b"\0" in data[:8000]):
         return ""
     text = data.decode("utf-8", "replace")
-    facts.cache[path] = text
+    if len(data) <= config.MAX_FILE_BYTES:   # large files are re-read when needed, not kept
+        facts.cache[path] = text
     return text
 
 

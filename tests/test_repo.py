@@ -84,10 +84,19 @@ def _sym(facts, name, kind=None):
 
 
 def test_read_blobs_reads_many_and_skips_missing(tmp_path):
-    path = _make_repo(tmp_path / "r", {"a.txt": b"one\ntwo\n", "dir/b c.py": b"x = 1", "e.bin": b"\0\1\2"})
-    blobs = gitrepo.read_blobs(path, ["a.txt", "missing.txt", "dir/b c.py", "dir", "bad\nname", "e.bin", "a.txt"])
-    assert blobs == {"a.txt": b"one\ntwo\n", "dir/b c.py": b"x = 1", "e.bin": b"\0\1\2"}
+    files = {"a.txt": b"one\ntwo\n", "dir/b c.py": b"x = 1", "e.bin": b"\0\1\2", "ünï.txt": b"\xc3\xa9\n"}
+    path = _make_repo(tmp_path / "r", files)
+    asked = ["a.txt", "missing.txt", "dir/b c.py", "dir", "bad\nname", "e.bin", "a.txt", "ünï.txt"]
+    assert gitrepo.read_blobs(path, asked) == files
     assert gitrepo.read_blobs(path, []) == {}
+    tree = gitrepo.ls_tree(path)
+    assert gitrepo.read_blobs(path, sorted(tree)) == files   # every path ls_tree reports can be read
+
+
+def test_missing_repository_gives_empty_facts(tmp_path):
+    facts = R.analyze_repo("ghost", str(tmp_path / "does-not-exist"), "https://example.invalid/ghost")
+    assert facts.files == [] and facts.symbols == [] and facts.commits == [] and facts.readme is None
+    assert R.find_sites(facts, ["anything"]) == [] and R.read_text(facts, "x.py") == ""
 
 
 # ------------------------------------------------------------------------------------------- samples
@@ -679,6 +688,172 @@ def test_file_cap_prefers_project_files(tmp_path, monkeypatch):
     assert len(listed) == 4 and "src/app.py" in listed and "README.md" in listed
     assert all(f.kind == "other" for f in facts.files if f.path.startswith("node_modules/"))
     assert [s.name for s in facts.symbols] == ["run"]
+
+
+def test_best_effort_languages(tmp_path):
+    files = {
+        "src/Point.kt": (b"package demo\n"
+                         b"\n"
+                         b"data class Point(val x: Int, val y: Int)\n"
+                         b"\n"
+                         b"interface Shape {\n"
+                         b"    fun area(): Double\n"
+                         b"    fun label(): String = \"shape\"\n"
+                         b"}\n"
+                         b"\n"
+                         b"const val MAX_POINTS = 64\n"
+                         b"\n"
+                         b"fun main() {\n"
+                         b"    println(Point(1, 2))\n"
+                         b"}\n"),
+        "src/shapes.ts": (b"export interface Named { name: string; }\n"
+                          b"export enum Color { Red = 1, Green = 2 }\n"
+                          b"export class Circle implements Named {\n"
+                          b"  name = 'circle';\n"
+                          b"  #secret(): number { return 1; }\n"
+                          b"  area(r: number): number {\n"
+                          b"    return this.#secret() * r * r;\n"
+                          b"  }\n"
+                          b"}\n"
+                          b"export function scale<T>(items: T[], k: number): { size: number } {\n"
+                          b"  return { size: items.length * k };\n"
+                          b"}\n"
+                          b"export default class extends Circle {}\n"),
+        "main.go": (b"package main\n"
+                    b"\n"
+                    b"import (\n"
+                    b"\t\"fmt\"\n"
+                    b"\t\"github.com/acme/kv\"\n"
+                    b")\n"
+                    b"\n"
+                    b"type Store struct {\n"
+                    b"\tdata map[string]string\n"
+                    b"}\n"
+                    b"\n"
+                    b"func (s *Store) Get(key string) (string, bool) {\n"
+                    b"\tv, ok := s.data[key]\n"
+                    b"\treturn v, ok\n"
+                    b"}\n"
+                    b"\n"
+                    b"func main() {\n"
+                    b"\tfmt.Println(kv.Version)\n"
+                    b"}\n"),
+        "src/lib.rs": (b"pub struct Counter { n: u32 }\n"
+                       b"\n"
+                       b"impl Counter {\n"
+                       b"    pub fn bump(&mut self) -> u32 {\n"
+                       b"        self.n += 1;\n"
+                       b"        self.n\n"
+                       b"    }\n"
+                       b"}\n"
+                       b"\n"
+                       b"#[test]\n"
+                       b"fn bumps_once() {\n"
+                       b"    let s = r#\"a { \" b\"#;\n"
+                       b"    assert_eq!(s.len(), 7);\n"
+                       b"}\n"),
+        "Service.cs": (b"namespace Demo\n"
+                       b"{\n"
+                       b"    public class Service\n"
+                       b"    {\n"
+                       b"        public int Count { get; set; }\n"
+                       b"        public const int Limit = 10;\n"
+                       b"        public Service(int start) : base()\n"
+                       b"        {\n"
+                       b"            Count = start;\n"
+                       b"        }\n"
+                       b"        public int Next() => Count + 1;\n"
+                       b"    }\n"
+                       b"}\n"),
+        "web/index.php": (b"<?php\n"
+                          b"class Cart {\n"
+                          b"    const TAX = 5;\n"
+                          b"    public function total($items) {\n"
+                          b"        return array_sum($items);\n"
+                          b"    }\n"
+                          b"}\n"
+                          b"function helper() { return 1; } # TODO: remove\n"),
+        "scripts/run.sh": b"#!/bin/sh\nbuild() {\n  echo \"{ not a brace\"\n}\nbuild\n",
+        "static/app.js": b"var a=1;" * 400 + b"\n",
+    }
+    path = _make_repo(tmp_path / "multi", files)
+    facts, checker = _analyze(path)
+    for s in facts.symbols:
+        assert _span_ok(checker, facts, s.path, s.start_line, s.end_line), s
+    by = {(s.path, s.name): s for s in facts.symbols}
+    point = by[("src/Point.kt", "Point")]
+    assert point.kind == "class" and (point.start_line, point.end_line) == (3, 3)
+    assert ("src/Point.kt", "area") not in by
+    label = by[("src/Point.kt", "label")]
+    assert (label.start_line, label.end_line, label.container) == (7, 7, "Shape")
+    main_kt = by[("src/Point.kt", "main")]
+    assert (main_kt.start_line, main_kt.end_line) == (12, 14) and main_kt.calls == ["Point"]
+    assert {"Named", "Color", "Circle", "secret", "area", "scale"} <= {n for p, n in by if p == "src/shapes.ts"}
+    assert by[("src/shapes.ts", "area")].calls == ["secret"]
+    assert by[("src/shapes.ts", "Named")].kind == "interface" and by[("src/shapes.ts", "Color")].kind == "enum"
+    assert (by[("src/shapes.ts", "scale")].start_line, by[("src/shapes.ts", "scale")].end_line) == (10, 12)
+    assert ("src/shapes.ts", "extends") not in by
+    get = by[("main.go", "Get")]
+    assert (get.kind, get.container, get.start_line, get.end_line) == ("method", "Store", 12, 15)
+    assert by[("main.go", "Store")].kind == "struct"
+    bump = by[("src/lib.rs", "bump")]
+    assert (bump.kind, bump.container, bump.end_line) == ("method", "Counter", 7)
+    assert by[("src/lib.rs", "bumps_once")].end_line == 14
+    svc = [s for s in facts.symbols if s.path == "Service.cs" and s.name == "Service" and s.kind == "class"][0]
+    ctor = [s for s in facts.symbols if s.path == "Service.cs" and s.name == "Service" and s.kind == "method"][0]
+    assert (svc.start_line, svc.end_line) == (3, 12) and (ctor.start_line, ctor.end_line) == (7, 10)
+    assert by[("Service.cs", "Next")].end_line == 11 and ("Service.cs", "Count") not in by
+    assert by[("web/index.php", "total")].container == "Cart"
+    assert by[("scripts/run.sh", "build")].end_line == 4
+    assert facts.test_count_static == 1   # #[test]
+    kinds = {f.path: f.kind for f in facts.files}
+    assert kinds["static/app.js"] == "other"   # minified
+    assert not any(s.path == "static/app.js" for s in facts.symbols)
+    deps = {d.name: d for d in facts.dependencies}
+    assert deps["fmt"].stdlib and not deps["github.com/acme/kv"].stdlib
+    consts = {c.name: c.value for c in facts.constants}
+    assert consts["MAX_POINTS"] == "64" and consts["Limit"] == "10" and consts["TAX"] == "5"
+    assert ("web/index.php", 8) in {(t.path, t.start_line) for t in facts.todo_items}
+    assert {e.path for e in facts.entry_points} >= {"main.go", "src/Point.kt"}
+
+
+def test_broken_sources_never_crash(tmp_path, samples):
+    """Truncated and corrupted copies of the sample sources: no exception, every span stays valid."""
+    sources: Dict[str, bytes] = {}
+    for params in samples.values():
+        for repo in params["repos"]:
+            facts = R.analyze_repo(repo["name"], repo["path"], repo["url"])
+            for f in facts.files:
+                if f.kind in ("code", "test") and not f.binary and f.lines > 5:
+                    data = gitrepo.blob(repo["path"], f.path) or b""
+                    stem = "%s__%s" % (repo["name"], f.path.replace("/", "_"))
+                    sources[stem] = data
+    files: Dict[str, bytes] = {}
+    for k, (stem, data) in enumerate(sorted(sources.items())):
+        cut = len(data) * (k % 7 + 1) // 8
+        files["cut/" + stem] = data[:cut]
+        middle = len(data) // 2
+        junk = [b"\"", b"'", b"`", b"{", b"}", b"/*", b"(", b"\"\"\"", b"\\"][k % 9]
+        files["junk/" + stem] = data[:middle] + junk + data[middle:]
+    files["odd/unicode.py"] = "def café():\n    return 'été'\n﻿x = 1\n".encode("utf-8")
+    files["odd/latin1.c"] = b"int f(void) { return '\xe9'; }\n"
+    files["odd/only_braces.js"] = b"}}}{{{ ((( ))) ]]]\n" * 3
+    files["odd/regex.js"] = b"const r = /\\/*[}{]/; // }\nfunction g() { return r.test('}') ? a / b / c : `${'}'}`; }\n"
+    path = _make_repo(tmp_path / "broken", files)
+    facts, checker = _analyze(path)
+    count = {f.path: f.lines for f in facts.files}
+    for f in facts.files:
+        assert f.lines == gitrepo.line_count(files[f.path])
+    for s in facts.symbols:
+        assert 1 <= s.start_line <= s.end_line <= count[s.path], s
+    for c in facts.constants:
+        assert 1 <= c.line <= count[c.path]
+    for d in facts.dependencies:
+        assert all(1 <= line <= count[p] for p, line in d.sites)
+    for span in list(facts.entry_points) + list(facts.todo_items):
+        assert 1 <= span.start_line <= span.end_line <= count[span.path]
+    assert any(s.name == "g" and s.path == "odd/regex.js" for s in facts.symbols)
+    assert any(s.name == "café" for s in facts.symbols)
 
 
 def test_large_files_are_listed_but_not_parsed(tmp_path, monkeypatch):
