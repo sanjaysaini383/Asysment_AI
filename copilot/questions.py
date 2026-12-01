@@ -2695,14 +2695,17 @@ def _root_id(prep: Prep, state: InterviewState, q: Question) -> str:
     return root.id
 
 
+_NOT_CODE = re.compile(r"(\.(md|markdown|rst|txt|json|ya?ml|toml|ini|cfg|lock|csv|tsv|xml|html?|css|svg)$|"
+                       r"(^|/)(dockerfile|makefile|license|readme|changelog)[^/]*$)", re.IGNORECASE)
+
+
 def _main_path(q: Question) -> Optional[str]:
-    for item in q.evidence:
-        if item.get("type") == "code":
-            return item.get("path")
-    for fact in q.facts:
-        for item in fact.evidence:
-            if item.get("type") == "code":
-                return item.get("path")
+    """The first code file the question points to (never a README, document or config file)."""
+    items = list(q.evidence) + [item for fact in q.facts for item in fact.evidence]
+    for item in items:
+        path = item.get("path") if item.get("type") == "code" else None
+        if path and not _NOT_CODE.search(path):
+            return path
     return None
 
 
