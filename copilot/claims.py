@@ -1058,12 +1058,10 @@ def _performance(bullet, repo, build, signals, checker, consumed) -> List[_Resul
     consumed.update(["benchmark", "bench"])
     if not numbers:
         return []
-    files = []
-    if repo.readme:
-        files.append(repo.readme)
-    # benchmark result files (documents and data), never benchmark code, where a default parameter could match
-    files += [f.path for f in repo.files if re.search(r"bench|perf", f.path, re.IGNORECASE) and not f.binary
-              and f.kind in ("doc", "data", "other") and f.path != repo.readme]
+    # Benchmark result files (documents and data), never benchmark code, where a default parameter could
+    # match. The README is not evidence: it repeats the candidate's own claim.
+    files = [f.path for f in repo.files if re.search(r"bench|perf", f.path, re.IGNORECASE) and not f.binary
+             and f.kind in ("doc", "data", "other") and f.path != repo.readme]
     found: List[Evidence] = []
     places: List[str] = []
     missing: List[str] = []
@@ -1094,8 +1092,10 @@ def _performance(bullet, repo, build, signals, checker, consumed) -> List[_Resul
         if failed and not any(p == "the build output" for p in places):
             reason += ", but they cannot be re-measured because the build fails"
         return [_Result("performance", "support", found, reason)]
-    reason = "%s %s not shown in the build output, a README or a benchmark file" % (
+    reason = "%s %s not shown in the build output or a benchmark result file" % (
         " and ".join(missing[:2]), "is" if len(missing) == 1 else "are")
+    if repo.readme and any(_number_in(read_lines(repo, repo.readme), n, p) is not None for n, p, _w in numbers):
+        reason += " (the README repeats the number, but that is the candidate's own description)"
     if failed:
         reason += ", and the build failed, so nothing could be measured"
         return [_Result("performance", "none", _failure_items(repo, build), reason)]

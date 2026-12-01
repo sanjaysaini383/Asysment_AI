@@ -150,8 +150,9 @@ def test_failing_build_leaves_coverage_unverifiable_and_bug_fixes_verified():
     subjects = {c.sha: c.subject for c in repo.commits}
     assert any("tombstones" in subjects[i["commit"]] for i in items_of(fixes, "commit"))
     bench = claim("candidate_06", "emberkv", "Benchmarked")
-    # the README documents the numbers: each one is cited where it appears
-    assert bench.status == "verified" and all(i["path"] == "README.md" for i in items_of(bench, "code"))
+    # The README repeats the numbers, but that is the candidate's own claim, and the build fails,
+    # so nothing was measured: not checkable.
+    assert bench.status == "unverifiable" and "README repeats" in bench.explanation
 
 
 def test_bug_fix_found_through_the_commit_body():
