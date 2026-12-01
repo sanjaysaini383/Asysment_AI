@@ -169,6 +169,15 @@ define("question_history_early_share", "Share of the earliest commits whose new 
 # -------------------------------------------------------------------------------------------- verdicts
 define("author_min_positive", "Turns with correct project-specific knowledge needed for an Author verdict", 2)
 define("not_author_min_negative", "Independent strong negative signals needed for a Not Author verdict", 2)
+define("author_history_proof", "Strong answers to history or team questions an Author verdict needs whenever the "
+       "repository history allows such questions", 1,
+       "Design rule: code understanding alone can come from reading the final code or asking an AI; only the "
+       "history shows authorship (PLAN.md section 6). Persona simulation: a code-reader persona reached Author "
+       "without this rule (tools/simulate.py).")
+define("history_fact_required", "Facts only the history shows (what a commit fixed or replaced, its message, "
+       "removed code) a strong answer to a history question must contain", 1,
+       "Design rule: today's function names are visible in the final code, so they cannot prove a history answer "
+       "(PLAN.md section 6).")
 define("report_failed_ownership_min", "Weak or empty answers to ownership questions (history, team part, claim or "
        "contradiction probes) that count as one negative signal and block an Author verdict", 2)
 define("report_author_history_min", "Strong history or team-part answers an Author verdict needs when the "
