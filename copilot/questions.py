@@ -78,7 +78,15 @@ _WEAK = _stems("""
     much many very same different another other each both all any none no not yes too can could should would
     will may might must does did done doing being been were was are is it its this that these those there
     here able via per etc via like also update updated updates change changed changes changing code file files
-    commit commits readme docs doc wip minor small tweak tweaks cleanup clean
+    commit commits readme docs doc wip minor small tweak tweaks cleanup without within
+""")
+# README words that never say what a project is for.
+_PURPOSE_SKIP = _stems("""
+    line lines time times type types phone people person user users way day days year years thing things lot place
+    tool tools app application project program code version module package library libraries standard python java
+    javascript typescript node golang rust written write wrote make made built build using used only without break
+    summer learn learned understand understanding course assignment semester lab group mini small simple little
+    everything something anything really just
 """)
 _FIX_WORDS = _stems("fix fixed fixes fixing bug bugs bugfix crash crashed crashes crashing hang hangs hung "
                     "overflow leak leaks race regression broken wrong error errors issue problem")
@@ -90,8 +98,14 @@ _CHANGE_WORDS = _stems("refactor refactored refactoring switch switched switches
 _CLAIM_SKIP = _stems("fix fixed fixing found find finding bug bugs issue issues problem problems debug debugged "
                      "debugging test tests tested testing wrote write written")
 
-_FIX_STRONG = re.compile(r"\b(fix(e[sd]|ing)?|bug\w*|crash\w*|hang(s|ing)?|hung|overflow\w*|leak\w*|race|"
+_FIX_STRONG = re.compile(r"\b(fix(es|ing)?|bug\w*|crash\w*|hang(s|ing)?|hung|overflow\w*|leak\w*|race|"
                          r"off[- ]by[- ]one|regression\w*)\b", re.IGNORECASE)
+# "fixed" is a verb ("fixed the crash", "found and fixed") or an adjective ("fixed timestep"): only the
+# verb marks a bug fix.
+_FIXED_VERB = re.compile(r"\bfixed\b(?=\s*$|\s*[:,.;)!]|\s+(a|an|the|two|three|several|some|many|multiple|bugs?|"
+                         r"crash\w*|hangs?|leaks?|issues?|problems?|errors?|it|them|this|that|my|our|its|wrong|"
+                         r"broken|typos?|race|off)\b)|\b(found|and|i|we|has|have|was|were|got|been)\s+fixed\b",
+                         re.IGNORECASE)
 _FIX_WEAK = re.compile(r"\b(wrong|broken|errors?\s+(when|on|if|with|for|after|in)\b)", re.IGNORECASE)
 _CHANGE = re.compile(r"\b(refactor\w*|switch(es|ed|ing)?|replac(e|es|ed|ing)|mov(e|es|ed|ing)|renam(e|es|ed|ing)|"
                      r"rewr(ite|ites|ote|itten|iting)|simplif(y|ies|ied|ying)|perf|performance|"
@@ -99,8 +113,9 @@ _CHANGE = re.compile(r"\b(refactor\w*|switch(es|ed|ing)?|replac(e|es|ed|ing)|mov
                      r"split(s|ting)?|extract(s|ed|ing)?|revert(s|ed|ing)?)\b", re.IGNORECASE)
 _DECISION = re.compile(r"\b(instead|switch(es|ed|ing)?|replac(e|es|ed|ing)|migrat\w*|convert\w*|perf|performance|"
                        r"optimi[sz]\w*|faster|simplif\w*|rather)\b", re.IGNORECASE)
-_FIX_CLAIM = re.compile(r"\b(fix(e[sd]|ing)?|debug\w*|bugs?|crash\w*|hang(s|ing)?|leak\w*|overflow\w*)\b",
-                        re.IGNORECASE)
+# A resume bullet that claims a bug fix: a fix verb or the word bug ("crash recovery" alone is a feature).
+_FIX_CLAIM = re.compile(r"\b(fix(es|ing)?|debugg(ed|ing)|resolved|patched|bugs?)\b", re.IGNORECASE)
+_FIX_VERB_AT = re.compile(r"^(fix(e[sd]|ing)?|debugg(ed|ing)|resolved|patched)\W*$", re.IGNORECASE)
 _MERGE_SUBJECT = re.compile(r"^merge\b", re.IGNORECASE)
 
 _CODE_EXTS = frozenset(""".py .pyw .js .mjs .cjs .jsx .ts .tsx .java .kt .kts .scala .c .h .cc .cpp .cxx .hpp .hh
@@ -215,7 +230,8 @@ _ADAPT: Dict[str, Tuple[str, str, str]] = {
                 "store storage db database wal log table repository persist",
                 "index disk page paging database sqlite stream shard partition lazy chunk mmap compaction"),
     "file": ("it had to process a 10 GB input file",
-             "read reader parse parser load import scan process clean run",
+             "read reader parse parser load import scan find process clean convert transform filter walk lex token "
+             "trace input run",
              "stream chunk iterate iterator generator buffer batch lazy parallel memory"),
     "systems": ("the process could crash or lose power at any moment",
                 "table hash tree heap filter cache queue store buffer log",
@@ -234,6 +250,9 @@ _ADAPT_GROUPS_EXTRA: Dict[str, List[List[str]]] = {
 }
 _HTTP_DEPS = frozenset(("http", "http.server", "com.sun.net.httpserver", "net/http", "node:http", "express", "flask",
                         "fastapi", "django", "koa", "spring", "aiohttp", "tornado", "bottle", "starlette"))
+# Requirement concepts whose files say enough on their own (a Makefile for Linux, .html for a front end).
+_FILE_HINT_CONCEPTS = frozenset(("linux", "frontend", "scheduling", "performance", "etl"))
+_WEAK_FRAGMENTS = frozenset(("check", "valid", "data", "test", "spec", "store", "db", "public", "static"))
 
 
 # ============================================================================================ public API
@@ -294,23 +313,33 @@ def schedule(prep: Prep) -> List[Question]:
         (pick(lambda q: q.project == second and q.kind in ("walkthrough", "claim_probe"))
          or pick(lambda q: q.project == first and q.kind in ("walkthrough", "claim_probe")))
         (pick(lambda q: q.project == second and q.area == "ownership")
+         or pick(lambda q: q.project == first and q.area == "ownership" and _new_kind(q, chosen))
          or pick(lambda q: q.project == first and q.area == "ownership"))
     else:
         pick(lambda q: q.project == first and q.kind in ("walkthrough", "claim_probe"))
-        pick(lambda q: q.project == first and q.area == "ownership")
+        (pick(lambda q: q.project == first and q.area == "ownership" and _new_kind(q, chosen))
+         or pick(lambda q: q.project == first and q.area == "ownership"))
     pick(lambda q: q.kind == "adapt")
     pick(lambda q: q.kind in ("contradiction_probe", "requirement"))
     while len(chosen) < SCHEDULE_LIMIT:
         counts = {area: sum(1 for q in chosen if q.area == area) for area in AREAS}
         added = False
         for area in AREAS:
-            if counts[area] < 2 and pick(lambda q, a=area: q.area == a):
+            if counts[area] < 2 and (pick(lambda q, a=area: q.area == a and _new_kind(q, chosen))
+                                     or pick(lambda q, a=area: q.area == a)):
                 added = True
         if not added:
             break
+    # Fill the rest by priority, first with kinds of question not yet planned for that project.
+    while len(chosen) < SCHEDULE_LIMIT and pick(lambda q: _new_kind(q, chosen)):
+        pass
     while len(chosen) < SCHEDULE_LIMIT and pick(lambda q: True):
         pass
     return chosen
+
+
+def _new_kind(q: Question, chosen: Sequence[Question]) -> bool:
+    return not any(c.kind == q.kind and c.project == q.project for c in chosen)
 
 
 def plan(prep: Prep) -> List[Dict[str, str]]:
@@ -356,9 +385,10 @@ def from_free_text(prep: Prep, text: str) -> Question:
     except Exception:  # noqa: BLE001 - odd text must never break `asked`
         if _STRICT:
             raise
-        flat = one_line(text if isinstance(text, str) else "", QUESTION_CHARS)
+        flat = one_line(text if isinstance(text, str) else "", QUESTION_CHARS) or "(no question text)"
         project = prep.projects[0] if prep is not None and prep.projects else None
-        return Question(id=_free_id(flat), text=flat, reason="The interviewer's own question.",
+        return Question(id=_free_id(text if isinstance(text, str) else ""), text=flat,
+                        reason="The interviewer's own question.",
                         area="understanding", level=2, project=project.project.name if project else "",
                         repo=project.repo.name if project and project.repo else None, kind="free", facts=[],
                         min_facts=0, evidence=[])
@@ -684,20 +714,33 @@ class _RepoView(object):
                 out.append(c)
         return out
 
-    def central(self, kinds: Sequence[str] = ("function", "method")) -> List[Symbol]:
-        """Non-test symbols with a body of 5+ lines and a specific name, most called first."""
+    def central(self, kinds: Sequence[str] = ("function", "method"), domain: Optional[Set[str]] = None
+                ) -> List[Symbol]:
+        """Non-test symbols with a body of 5+ lines and a specific name (or a specific Class.method
+        label), most called first; names that share words with the project's description get a bonus."""
         entry_starts = {(e.path, e.start_line) for e in self.repo.entry_points}
+        domain = domain or set()
         out = []
         for sym in self.repo.symbols:
             if sym.is_test or sym.kind not in kinds or sym.end_line - sym.start_line + 1 < 5:
                 continue
-            if sym.name in ("main", "Main") or sym.name == sym.container or identifier_group(sym.name) is None:
+            if sym.name in ("main", "Main") or sym.name == sym.container or sym.name.startswith("~"):
                 continue
-            if (sym.path, sym.start_line) in entry_starts or _AUX_DIR.search(sym.path):
+            group = identifier_group(sym.name)
+            if group is None and sym.kind == "method" and sym.container:
+                group = identifier_group(sym.container + "_" + sym.name)
+            if group is None or (sym.path, sym.start_line) in entry_starts or _AUX_DIR.search(sym.path):
                 continue
             out.append(sym)
-        out.sort(key=lambda s: (-self.callers.get(s.name, 0), -self.test_callers.get(s.name, 0),
-                                -(s.end_line - s.start_line), s.path, s.start_line))
+
+        def score(s: Symbol) -> int:
+            # Calls are matched by name, so a generic name (get, add) also counts calls to dict.get or
+            # list.add: such names get no caller credit.
+            callers = self.callers.get(s.name, 0) if identifier_group(s.name) is not None else 0
+            return callers + 2 * len(set(terms(s.name)) & domain)
+
+        out.sort(key=lambda s: (-score(s), -self.test_callers.get(s.name, 0), -(s.end_line - s.start_line),
+                                s.path, s.start_line))
         return out
 
     def methods_of(self, cls: Symbol) -> List[Symbol]:
@@ -768,9 +811,7 @@ class _RepoView(object):
         for c in self.repo.commits:
             if c.parents != 1 or _MERGE_SUBJECT.match(c.subject) or self.suspicious_commit(c):
                 continue
-            if not (_FIX_STRONG.search(c.subject) or _FIX_WEAK.search(c.subject)):
-                continue
-            if self.touches_code(c):
+            if _fix_strength(c.subject) and self.touches_code(c):
                 out.append(c)
         return out
 
@@ -817,14 +858,17 @@ class _RepoView(object):
         for name in diff.identifiers_removed:
             if name in _KEYWORDS or len(name) < 3 or identifier_group(name) is None:
                 continue
+            if re.match(r"^_*test", name, re.IGNORECASE) or re.search(r"(_test|Tests?)(_|$|[A-Z])", name):
+                continue   # a deleted test says little about the earlier approach
             shaped = "_" in name.strip("_") or bool(re.search(r"[a-z][A-Z]", name)) or \
                 (name.isupper() and len(name) >= 3)
             used = re.search(r"(?<![\w$])%s\s*[(=\[.:]|[.>]%s\b|\b(def|function|class|const|let|var|func|struct|"
                              r"enum|interface|define|static|void|int|bool|auto|val|fn|type)\s+%s\b"
                              % (re.escape(name), re.escape(name), re.escape(name)), removed_text)
             if shaped or used:
-                out.append(name)
-        return out
+                out.append((0 if shaped else 1, -len(identifier_group(name) or []), name))
+        # Names that are clearly the project's own (load_books, BOOKS_FILE) before single words (dump).
+        return [name for _shape, _size, name in sorted(out)]
 
     def changed_symbols(self, diff: CommitDiff) -> Tuple[List[Symbol], List[Symbol]]:
         """(functions changed by the commit that still exist on main, tests added or changed by it)."""
@@ -870,6 +914,15 @@ class _Ctx(object):
         self.key = _slug(p.repo.name if p.repo is not None else self.project)
         self.weight = _project_weight(index)
         self.name_terms = set(terms(self.project)) | set(terms(p.repo.name if p.repo is not None else ""))
+        # Words of the project's own description (resume bullets, README summary): what it is about.
+        texts = [p.project.tagline or ""] + [b for b in p.project.bullets if not sanitize.is_instruction_like(b)]
+        summary = p.repo.readme_summary if p.repo is not None else None
+        if summary is not None and self.view is not None and not sanitize.is_instruction_like(summary.text) \
+                and not self.view.suspicious_at(summary.path, summary.start_line, summary.end_line):
+            texts.append(summary.text)
+        self.domain = {t for text in texts for t in terms(text) if len(t) >= 4 and not t[:1].isdigit()
+                       and t not in textutil.GENERIC_TERMS and t not in _GENERIC_NAMES and t not in _WEAK
+                       and t not in self.name_terms}
 
 
 # =============================================================================================== bank
@@ -883,6 +936,7 @@ class _Bank(object):
         self.ids: Set[str] = set()
         self._views: Dict[int, _RepoView] = {}
         self._fix_cache: Dict[int, List[Tuple[Commit, Dict[str, Any]]]] = {}
+        self._req_used: Set[Tuple[str, ...]] = set()   # anchors already used by a requirement question
 
     def view(self, repo: RepoFacts, signals: Any) -> _RepoView:
         key = id(repo)
@@ -1092,9 +1146,14 @@ class _Bank(object):
         view = ctx.view
         if view is None:
             return
-        cands = view.central() or view.central(("function", "method", "class", "struct"))
+        cands = view.central(domain=ctx.domain) or view.central(("function", "method", "class", "struct"),
+                                                                domain=ctx.domain)
         built: List[Tuple[int, int, Symbol, str, List[Fact]]] = []
-        for rank, sym in enumerate(cands[:8]):
+        names: Set[str] = set()
+        for rank, sym in enumerate(cands[:10]):
+            if sym.name in names:
+                continue
+            names.add(sym.name)
             label = view.label(sym)
             qid = self.qid(ctx, "walkthrough", "%s:%s" % (sym.path, sym.name))
             facts = self.body_facts(view, qid, sym, label)
@@ -1127,7 +1186,7 @@ class _Bank(object):
         if key in self._fix_cache:
             return self._fix_cache[key]
         diffs = view.diffs()
-        claims = [b for b in ctx.p.project.bullets if _FIX_CLAIM.search(b) and not sanitize.is_instruction_like(b)]
+        claims = [b for b in ctx.p.project.bullets if _is_fix_claim(b) and not sanitize.is_instruction_like(b)]
         threshold = int(heuristics.value("question_fix_claim_overlap"))
         scored = []
         for c in view.fix_commits():
@@ -1141,11 +1200,12 @@ class _Bank(object):
             best_claim, best_overlap = None, set()
             for bullet in claims:
                 overlap = {t for t in set(terms(bullet)) & text_terms
-                           if t not in _CLAIM_SKIP and t not in textutil.GENERIC_TERMS and len(t) >= 3}
+                           if t not in _CLAIM_SKIP and t not in _WEAK and t not in textutil.GENERIC_TERMS
+                           and t not in ctx.name_terms and len(t) >= 3}
                 if len(overlap) >= threshold and len(overlap) > len(best_overlap):
                     best_claim, best_overlap = bullet, overlap
             own = view.by_candidate(c)
-            strong = 1 if _FIX_STRONG.search(c.subject) else 0
+            strong = 1 if _fix_strength(c.subject) >= 2 else 0
             info = {"diff": diff, "changed": changed, "tests": tests, "claim": best_claim, "overlap": best_overlap,
                     "own": own}
             order = (0 if best_claim else 1, 0 if own is not False else 1, -strong, -(len(changed) + len(tests)),
@@ -1207,6 +1267,22 @@ class _Bank(object):
         out.sort(key=lambda s: (-view.callers.get(s.name, 0), s.path, s.start_line))
         return out
 
+    def added_constants(self, view: _RepoView, diff: Optional[CommitDiff]) -> List[Constant]:
+        """Named constants that the commit introduced and that are still on main."""
+        if diff is None:
+            return []
+        added = set(diff.identifiers_added)
+        out = [c for c in view.repo.constants if c.name in added and identifier_group(c.name) is not None
+               and view.code_kind(c.path) == "code"]
+        out.sort(key=lambda c: (c.path, c.line))
+        seen: Set[str] = set()
+        unique_out = []
+        for c in out:
+            if c.name not in seen:
+                seen.add(c.name)
+                unique_out.append(c)
+        return unique_out
+
     def history_fix(self, ctx: _Ctx) -> None:
         view = ctx.view
         if view is None:
@@ -1217,8 +1293,7 @@ class _Bank(object):
                 break
             own = info["own"]
             neutral = own is not True
-            files = [f.path for f in c.files if view.code_kind(f.path) == "code"]
-            files.sort(key=lambda p: (p not in view.files, p))
+            files = _changed_code_files(view, c)
             date = _nice_date(c.date)
             qid = self.qid(ctx, "history_fix", c.sha[:7])
             if info["claim"]:
@@ -1270,15 +1345,14 @@ class _Bank(object):
                 continue
             scored.append(((-len(removed), 0 if keyword else 1, c.timestamp, c.sha), c, diff, removed))
         scored.sort(key=lambda s: s[0])
-        made = 0
-        for _order, c, diff, removed in scored:
-            if made >= 3:
-                break
+        built = []
+        for order, c, diff, removed in scored:
             own = view.by_candidate(c)
-            code_files = [f for f in c.files if view.code_kind(f.path) == "code"]
-            if not code_files:
+            # The file that held the earlier approach: it must have lost lines in this commit.
+            code_files = [f for f in c.files if view.code_kind(f.path) == "code" and f.deleted > 0]
+            if not code_files or sum(f.deleted for f in code_files) < 3:
                 continue
-            code_files.sort(key=lambda f: (-max(0, f.deleted), -(max(0, f.added) + max(0, f.deleted)), f.path))
+            code_files.sort(key=lambda f: (-(max(0, f.added) + max(0, f.deleted)), -max(0, f.deleted), f.path))
             path = code_files[0].path
             date = _nice_date(c.date)
             qid = self.qid(ctx, "history_change", c.sha[:7])
@@ -1306,12 +1380,18 @@ class _Bank(object):
                                               text="The change added or reworked %s in %s" % (view.label(sym),
                                                                                               sym.path),
                                               extra=[commit_item]))
+            for const in self.added_constants(view, diff)[:1]:
+                facts.append(self.constant_fact(view, qid, const, "Which named value did that change introduce, and "
+                                                                  "why that value?"))
             groups = _term_groups(_subject_terms(c, ctx.name_terms), skip)
             if groups:
                 facts.append(self.fact(qid, "subject", "The commit message: %s" % one_line(c.subject, 120), groups,
                                        "history", [commit_item],
                                        "In your own words, what was the earlier approach, and what replaced it?",
                                        history_only=True))
+            kept = _drop_echo([f for f in facts if f is not None], text)
+            if len(kept) < 2:
+                continue   # too little to tell a real account from a guess
             area = "design_reasoning" if _DECISION.search(c.subject) else "ownership"
             priority = _prio("history_change") * ctx.weight
             if own is False:
@@ -1319,8 +1399,11 @@ class _Bank(object):
             items = [commit_item] + [view.symbol_ev(s) for s in changed[:1]]
             reason = ("History: the change of %s replaced earlier code in %s; only its author is likely to remember "
                       "what it was and why it went." % (date, path))
-            if self.emit(ctx, "history_change", qid, text, reason, area, 3, facts, 2, items, priority):
-                made += 1
+            built.append(((-sum(1 for f in kept if f.history_only), -len(kept)) + order, qid, text, reason, area,
+                          kept, items, priority))
+        built.sort(key=lambda b: b[0])
+        for _key, qid, text, reason, area, kept, items, priority in built[:3]:
+            self.emit(ctx, "history_change", qid, text, reason, area, 3, kept, 2, items, priority)
 
     # -- history: order ----------------------------------------------------------------------------
 
@@ -1423,27 +1506,40 @@ class _Bank(object):
         view = ctx.view
         if view is None:
             return
-        bullets = " ".join(ctx.p.project.bullets)
+        bullets = " ".join(b for b in ctx.p.project.bullets if not sanitize.is_instruction_like(b))
         flat_bullets = re.sub(r"\s+", "", bullets)
         scored = []
         seen: Set[str] = set()
         for const in view.repo.constants:
-            if const.name in seen or not _is_numeric(const.value) or identifier_group(const.name) is None:
+            if const.name in seen or not _is_numeric(const.value) or not re.search(r"[A-Za-z]", const.name):
+                continue
+            if set(terms(const.name)) & _stems("port version") or _unit_conversion(const.value):
                 continue
             users = [n for n in const.used_in if n in view.non_test_names]
             if not users or view.code_kind(const.path) != "code":
                 continue
             seen.add(const.name)
             value = re.sub(r"\s+", "", const.value)
-            mentioned = 1 if (len(value) >= 2 and value in flat_bullets) else 0
-            scored.append(((-mentioned, -len(users), const.path, const.line), const, users))
+            mentioned = 1 if len(value) >= 2 and re.search(r"(?<![\d.])%s(?![\d.])" % re.escape(value),
+                                                           flat_bullets) else 0
+            origin = _origin_commit(view, const)
+            scored.append(((-mentioned, 0 if origin else 1, -len(users), const.path, const.line), const, users,
+                           origin))
         scored.sort(key=lambda s: s[0])
-        for _order, const, users in scored[:3]:
+        built = []
+        for order, const, users, origin in scored[:8]:
             qid = self.qid(ctx, "constant_why", const.name)
             value = one_line(const.value, 40)
             text = ("%s is set to %s in %s. Why that value, and what would change if it were much smaller or larger?"
                     % (const.name, value, const.path))
             facts: List[Optional[Fact]] = []
+            if origin is not None:
+                skip = textutil.term_set(text) | set(terms(const.name))
+                groups = _term_groups([t for t in _subject_terms(origin, ctx.name_terms) if t != value], skip)
+                if groups:
+                    facts.append(self.fact(qid, "origin", "The value came with the change of %s: %s" % (
+                        origin.date, one_line(origin.subject, 120)), groups, "history", [view.commit_ev(origin.sha)],
+                        "What made you settle on that number when you introduced it?", history_only=True))
             first_user: Optional[Symbol] = None
             for name in sorted(users, key=lambda n: (-view.callers.get(n, 0), n))[:3]:
                 sym = view.resolve(name, near=const.path)
@@ -1459,10 +1555,14 @@ class _Bank(object):
                                        [[t] for t in purpose], "concept", [view.code(const.path, const.line)],
                                        "What part of the program's behaviour does %s limit or control?" % const.name))
             items = [view.code(const.path, const.line)] + ([view.symbol_ev(first_user)] if first_user else [])
+            kept = _drop_echo([f for f in facts if f is not None], text)
+            built.append(((order[0], 0 if kept else 1) + order[1:], const, qid, text, kept, items))
+        built.sort(key=lambda b: b[0])
+        for _order, const, qid, text, kept, items in built[:3]:
             self.emit(ctx, "constant_why", qid, text,
                       "Design reasoning: the value of %s is a decision the author made; the reasons behind it are "
                       "hard to make up." % const.name,
-                      "design_reasoning", 3, facts, 1, items, _prio("constant_why") * ctx.weight)
+                      "design_reasoning", 3, kept, 1, items, _prio("constant_why") * ctx.weight)
 
     # -- dependencies ------------------------------------------------------------------------------
 
@@ -1556,7 +1656,7 @@ class _Bank(object):
                   "would a library have given you?" % ctx.project,
                   "Design reasoning: %s uses no external libraries, so the candidate wrote the infrastructure "
                   "themselves." % ctx.project,
-                  "design_reasoning", 3, facts, 1, items, _prio("dependency_why") * ctx.weight * 0.95)
+                  "design_reasoning", 3, facts, 1, items, _prio("dependency_why") * ctx.weight * 0.9)
 
     # -- structure ---------------------------------------------------------------------------------
 
@@ -1632,12 +1732,18 @@ class _Bank(object):
                 continue
             qid = self.qid(ctx, "claim_probe", "c%d" % index)
             excerpt = _excerpt(check.claim, 90)
-            text = "Your resume says: '%s'. Where in the code does that happen, and how does it work?" % excerpt
+            if set(terms(check.claim)) & _stems("test tests tested testing coverage"):
+                text = "Your resume says: '%s'. Which of those tests matters most to you, and what does it check?" % (
+                    excerpt)
+            else:
+                text = "Your resume says: '%s'. Where in the code does that happen, and how does it work?" % excerpt
             facts: List[Optional[Fact]] = []
             probe = "Which file or function implements that, and what does it do step by step?"
             seen_paths: Set[str] = set()
             for item in code_items[:3]:
                 path = item["path"]
+                if view.code_kind(path) not in ("code", "test"):
+                    continue
                 if path not in seen_paths:
                     seen_paths.add(path)
                     facts.append(self.file_fact(view, qid, path, probe, extra=[item]))
@@ -1676,8 +1782,8 @@ class _Bank(object):
                     [_TECH_DISPLAY.get(m, m) for m in missing[:3]])
             elif "test" in claim_terms or "coverag" in claim_terms:
                 text = "Your resume mentions '%s'. Where are those tests, and what do they cover?" % excerpt
-            elif claim_terms & _stems("month months week weeks myself alone solo entire entirely scratch single "
-                                      "handedly sole"):
+            elif claim_terms & _stems("month months week weeks year years myself alone solo entire entirely scratch "
+                                      "single handedly sole complete completely whole everything own"):
                 text = ("Your resume says '%s'. How did the work on it go over time, and which parts did you write?"
                         % excerpt)
             else:
@@ -1766,7 +1872,7 @@ class _Bank(object):
         techs = [t for t in lexicon.tech_mentions(req.label) if t[0] != "language"]
         if not techs and concept in (None, "programming", "design_reasoning"):
             return False
-        label = _sentence_case(one_line(req.label, 60))
+        label = _req_label(req)
         base = _prio("requirement_must") if req.kind == "must" else _prio("requirement_nice")
         jd_item = ev.jd(req.text)
         ordered = sorted(ctxs, key=lambda c: (req.id not in c.p.requirement_ids, c.index))
@@ -1790,28 +1896,39 @@ class _Bank(object):
 
     def tech_anchor(self, ctx: _Ctx, req: Any, techs: List[Tuple[str, str]], label: str, base: float,
                     jd_item: Dict[str, Any]) -> bool:
+        """A requirement that names a technology (Docker, Redis, ...): anchored only where the repository
+        really uses it (a file such as a Dockerfile, or an import)."""
         view = ctx.view
         for _cat, canon in techs:
             forms = [f.lower() for cat in lexicon.TECH for f in lexicon.TECH[cat].get(canon, [])]
-            path = None
+            cands = []
             for f in view.repo.files:
+                if f.lines <= 0 or f.binary:
+                    continue
                 low = f.path.lower()
-                if any(form in low for form in forms if len(form) > 3) and f.lines > 0:
-                    path = f.path
-                    break
+                base_name = low.rsplit("/", 1)[-1]
+                hits = [form for form in forms if len(form) > 3 and form in low]
+                if not hits:
+                    continue
+                ignore = base_name.endswith("ignore") or base_name.startswith(".")
+                exact = any(base_name == form or base_name.startswith(form) for form in hits)
+                cands.append((ignore, not exact, f.path.count("/"), f.path))
+            cands.sort()
+            path = cands[0][3] if cands else None
             items: List[Optional[Dict[str, Any]]] = []
             if path is None:
-                for dep in view.repo.dependencies:
+                for dep in sorted(view.repo.dependencies, key=lambda d: d.name):
                     if dep.name.lower() in forms or dep.name.lower().split("/")[-1] in forms:
                         sites = [(p, n) for p, n in dep.sites if view.code_kind(p) == "code"]
                         if sites:
                             path = sites[0][0]
                             items.append(view.code(*sites[0]))
                             break
-            if path is None:
+            if path is None or ("file", view.name, path) in self._req_used:
                 continue
+            self._req_used.add(("file", view.name, path))
             qid = self.qid(ctx, "requirement", req.id)
-            items.append(view.file_ev(path))
+            items.append(view.file_ev(path, 60))
             facts = [self.symbol_fact(view, qid, s, "Which part of that file matters most, and why?")
                      for s in view.by_path.get(path, []) if not s.is_test][:3]
             text = "The job needs %s. Walk me through %s: what does it do, and what would you improve?" % (label, path)
@@ -1824,20 +1941,30 @@ class _Bank(object):
 
     def concept_anchor(self, ctx: _Ctx, req: Any, concept: Optional[str], label: str, base: float,
                        jd_item: Dict[str, Any]) -> bool:
+        """A requirement anchored in the project's own code or history, by concept."""
         view = ctx.view
         qid = self.qid(ctx, "requirement", req.id)
         weight = base * ctx.weight
         reason_head = "Job fit (%s, %s):" % (label, "must-have" if req.kind == "must" else "nice-to-have")
 
-        def done(text: str, why: str, level: int, facts: List[Optional[Fact]], items: List[Any]) -> bool:
-            return self.emit(ctx, "requirement", qid, text, "%s %s" % (reason_head, why), "job_fit", level, facts,
-                             1, items + [jd_item], weight, requirement_id=req.id) is not None
+        def done(text: str, why: str, level: int, facts: List[Optional[Fact]], items: List[Any],
+                 anchor: Tuple[str, ...]) -> bool:
+            if self.emit(ctx, "requirement", qid, text, "%s %s" % (reason_head, why), "job_fit", level, facts,
+                         1, items + [jd_item], weight, requirement_id=req.id) is None:
+                return False
+            self._req_used.add(anchor)
+            return True
+
+        def free(anchor: Tuple[str, ...]) -> bool:
+            return anchor not in self._req_used
 
         if concept == "testing":
             tests = sorted({s.path for s in view.repo.symbols if s.is_test})
+            tests.sort(key=lambda p: (-sum(1 for s in view.by_path.get(p, []) if s.is_test), p))
+            tests = [p for p in tests if free(("file", view.name, p))]
             if not tests:
                 return False
-            path = sorted(tests, key=lambda p: (-sum(1 for s in view.by_path.get(p, []) if s.is_test), p))[0]
+            path = tests[0]
             counts: Dict[str, int] = {}
             for s in view.by_path.get(path, []):
                 if s.is_test:
@@ -1852,11 +1979,11 @@ class _Bank(object):
                                                                      "what could still go wrong in it?"))
             return done("Pick one test in %s: what does it check, and what does your test suite not cover?" % path,
                         "the tests in %s show how the candidate tests their own code." % path, 2, facts,
-                        [view.file_ev(path, 60)])
+                        [view.file_ev(path, 60)], ("file", view.name, path))
         if concept == "version_control":
             commits = [c for c in view.repo.commits if c.parents == 1 and not view.suspicious_commit(c)
                        and view.touches_code(c)]
-            if len(view.repo.commits) < 3 or not commits:
+            if len(view.repo.commits) < 3 or not commits or not free(("history", view.name)):
                 return False
             text = "How did you decide what goes into one commit in %s? Give an example from its history." % (
                 ctx.project)
@@ -1872,13 +1999,13 @@ class _Bank(object):
                                ctx.project, history_only=True)]
             return done(text, "the history of %s has %d commits to talk about." % (ctx.project,
                                                                                    len(view.repo.commits)),
-                        2, facts, [view.commit_ev(c.sha) for c in commits[-2:]])
+                        2, facts, [view.commit_ev(c.sha) for c in commits[-2:]], ("history", view.name))
         if concept == "debugging":
-            fixes = self.fix_candidates(ctx)
+            fixes = [(c, info) for c, info in self.fix_candidates(ctx) if free(("commit", view.name, c.sha))]
             if not fixes:
                 return False
             c, info = fixes[0]
-            files = [f.path for f in c.files if view.code_kind(f.path) == "code"] or [f.path for f in c.files]
+            files = _changed_code_files(view, c) or [f.path for f in c.files]
             date = _nice_date(c.date)
             text = ("The job needs debugging. Take the change of %s that fixed a problem in %s: how did you find the "
                     "cause, and which tools did you use?" % (date, _files_phrase(files[:2])))
@@ -1886,11 +2013,13 @@ class _Bank(object):
                 return False
             facts = self.fix_facts(ctx, qid, c, info, textutil.term_set(text), info["own"] is not True)
             return done(text, "a real fix in the history is the best material for a debugging question.", 2, facts,
-                        [view.commit_ev(c.sha)] + [view.symbol_ev(s) for s in info["changed"][:1]])
+                        [view.commit_ev(c.sha)] + [view.symbol_ev(s) for s in info["changed"][:1]],
+                        ("commit", view.name, c.sha))
         if concept == "data_structures":
-            sym = _structure_symbol(view)
-            if sym is None:
+            syms = [s for s in _structure_symbols(view) if free(("symbol", view.name, s.path, s.name))]
+            if not syms:
                 return False
+            sym = syms[0]
             ops = view.methods_of(sym) if sym.kind in ("class", "struct", "interface") else []
             facts = [self.symbol_fact(view, qid, m, "Which operation of %s is the most expensive, and why?" %
                                       view.label(sym)) for m in ops[:4]]
@@ -1900,15 +2029,16 @@ class _Bank(object):
                                    "What happens to the cost of %s when it holds a million items?" % view.label(sym)))
             return done("What does each operation of %s in %s cost, and why did you choose that structure?" % (
                 view.label(sym), sym.path), "%s is the main data structure of %s." % (view.label(sym), ctx.project),
-                3, facts, [view.symbol_ev(sym)])
+                3, facts, [view.symbol_ev(sym)], ("symbol", view.name, sym.path, sym.name))
         if concept == "http_api":
-            sym = _handler_symbol(view)
-            if sym is None:
+            syms = [s for s in _handler_symbols(view) if free(("symbol", view.name, s.path, s.name))]
+            if not syms:
                 return False
+            sym = syms[0]
             label_h = view.label(sym)
             facts = self.body_facts(view, qid, sym, label_h, limit=3)
             body = "\n".join(view.body(sym))
-            codes = []
+            codes: List[str] = []
             for m in _HTTP_STATUS.finditer(body):
                 if m.group(1) not in codes and 200 <= int(m.group(1)) <= 599:
                     codes.append(m.group(1))
@@ -1918,14 +2048,12 @@ class _Bank(object):
                                        "Which status codes can %s send back, and when?" % label_h))
             return done("Take %s in %s: which requests does it handle, what status codes can it return, and why?" % (
                 label_h, sym.path), "%s handles requests in %s." % (label_h, ctx.project), 2, facts,
-                [view.symbol_ev(sym)])
-        if concept in ("sql", "database", "storage"):
-            if concept == "sql":
-                anchor = _sql_anchor(view)
-                if anchor is None:
-                    return False
+                [view.symbol_ev(sym)], ("symbol", view.name, sym.path, sym.name))
+        if concept in ("sql", "database"):
+            uses_db = bool(_repo_tech_names(view.repo) & set(lexicon.TECH.get("database", {})))
+            anchor = _sql_anchor(view)
+            if anchor is not None and free(("sql", view.name)):
                 path, sym = anchor
-                facts = []
                 if sym is not None:
                     facts = self.body_facts(view, qid, sym, view.label(sym), limit=3)
                     items = [view.symbol_ev(sym)]
@@ -1935,49 +2063,111 @@ class _Bank(object):
                                                             "the rows?") for s in view.by_path.get(path, [])
                              if not s.is_test][:3]
                 return done("Show me one SQL query in %s: what does it return, and how would you make it faster on a "
-                            "large table?" % path, "%s uses SQL in %s." % (ctx.project, path), 2, facts, items)
+                            "large table?" % path, "%s uses SQL in %s." % (ctx.project, path), 2, facts, items,
+                            ("sql", view.name))
+            if concept == "sql" or not uses_db:
+                return False
+        if concept in ("database", "storage"):
             component, comp_ev, related = _component(view, _ADAPT["storage"][1], require_match=True)
-            if component is None:
+            if component is None or not free(("storage", view.name)):
                 return False
             facts = [self.symbol_fact(view, qid, s, "Which function writes the data, and what happens if it stops "
                                                     "halfway?") for s in related[:3]]
             return done("How does %s store and read the data, and what happens if the program stops halfway through "
                         "a write?" % component, "%s holds the data of %s." % (component, ctx.project), 2, facts,
-                        [comp_ev])
+                        [comp_ev], ("storage", view.name))
+        # Other concepts: a file the concept is known by (Makefile for Linux, .html for the front end), else,
+        # when the matching step found the requirement in this project, the best code line for its words.
         hints = lexicon.CONCEPTS.get(concept or "", {})
-        for fragment in hints.get("files", []):
-            for f in view.repo.files:
-                if fragment in f.path.lower() and f.kind in ("code", "test", "config") and f.lines > 0:
+        if concept in _FILE_HINT_CONCEPTS:
+            for fragment in hints.get("files", []):
+                if fragment in _WEAK_FRAGMENTS or (len(fragment) < 4 and not fragment.startswith(".")):
+                    continue
+                for f in view.repo.files:
+                    low = f.path.lower()
+                    if fragment not in low or f.kind not in ("code", "test", "config") or f.lines <= 0 \
+                            or not free(("file", view.name, f.path)):
+                        continue
+                    if fragment.startswith(".") and not low.endswith(fragment):
+                        continue
                     syms = [s for s in view.by_path.get(f.path, []) if not s.is_test]
                     facts = [self.symbol_fact(view, qid, s, "Which part of %s matters most for that, and why?" %
                                               f.path) for s in syms[:3]]
                     return done("The job needs %s. Walk me through %s: what does it do, and what would you improve?"
                                 % (label, f.path), "%s in %s relates to it." % (f.path, ctx.project), 2, facts,
-                                [view.file_ev(f.path, 60)])
+                                [view.file_ev(f.path, 60)], ("file", view.name, f.path))
+        if req.id not in (ctx.p.requirement_ids or []):
+            return False
         words = list(hints.get("terms", [])) + list(req.keywords)
         for word in words:
-            query = [t for t in terms(word) if len(t) >= 3 and t not in textutil.GENERIC_TERMS
-                     and t not in _GENERIC_NAMES]
+            query = [t for t in terms(word) if len(t) >= 4 and t not in textutil.GENERIC_TERMS
+                     and t not in _GENERIC_NAMES and t not in _WEAK]
             if len(query) != 1:
                 continue
             try:
-                hits = repo_facts.find_sites(view.repo, query, limit=1, kinds=("code",))
+                hits = repo_facts.find_sites(view.repo, query, limit=3, kinds=("code",))
             except Exception:  # noqa: BLE001
                 hits = []
             for path, line, _text in hits:
                 if view.suspicious_at(path, line) or _AUX_DIR.search(path):
                     continue
                 sym = view.innermost(path, line)
-                if sym is not None and not sym.is_test:
-                    label_s = view.label(sym)
-                    facts = self.body_facts(view, qid, sym, label_s, limit=3)
-                    return done("The job needs %s. How does %s in %s handle that, and what would you improve?" % (
-                        label, label_s, path), "%s in %s relates to it." % (label_s, ctx.project), 2, facts,
-                        [view.symbol_ev(sym)])
+                if sym is None or sym.is_test or identifier_group(view.label(sym).replace(".", "_")) is None \
+                        or not free(("symbol", view.name, sym.path, sym.name)):
+                    continue
+                label_s = view.label(sym)
+                facts = self.body_facts(view, qid, sym, label_s, limit=3)
+                return done("The job needs %s. How does %s in %s handle that, and what would you improve?" % (
+                    label, label_s, path), "%s in %s relates to it." % (label_s, ctx.project), 2, facts,
+                    [view.symbol_ev(sym)], ("symbol", view.name, sym.path, sym.name))
         return False
 
 
 # ======================================================================================= bank helpers
+
+
+def _changed_code_files(view: _RepoView, c: Commit) -> List[str]:
+    """Code files a commit changed, largest change first; one- or two-line touches (a version bump)
+    are left out when the commit also made a real change elsewhere."""
+    files = [f for f in c.files if view.code_kind(f.path) == "code"]
+    churn = {f.path: max(0, f.added) + max(0, f.deleted) for f in files}
+    files.sort(key=lambda f: (f.path not in view.files, -churn[f.path], f.path))
+    if any(churn[f.path] >= 3 for f in files):
+        files = [f for f in files if churn[f.path] >= 3]
+    return [f.path for f in files]
+
+
+_UNIT_FACTORS = frozenset(("7", "12", "24", "60", "100", "1000", "1024", "3600", "86400", "365", "1000000"))
+
+
+def _unit_conversion(value: str) -> bool:
+    """A product of standard unit factors (24 * 60 * 60 * 1000): a definition, not a design decision."""
+    nums = re.findall(r"\d+(?:\.\d+)?", value or "")
+    ops = set(re.sub(r"[\d.\s()]", "", value or ""))
+    return len(nums) >= 2 and ops <= {"*"} and all(n in _UNIT_FACTORS for n in nums)
+
+
+def _origin_commit(view: _RepoView, const: Constant) -> Optional[Commit]:
+    """The first commit whose message names the constant's value (for example 'fsync every 64 records')."""
+    value = textutil.normalize_space(const.value)
+    if not re.fullmatch(r"\d{2,}(?:\.\d+)?", value):
+        return None
+    pattern = re.compile(r"(?<![\w.])%s(?![\w.])" % re.escape(value))
+    for c in view.repo.commits:
+        if c.parents <= 1 and pattern.search(c.subject) and not view.suspicious_commit(c):
+            return c
+    return None
+
+
+def _fix_strength(subject: str) -> int:
+    """2 for a clear bug-fix subject (fix, crash, hang, 'fixed the ...'), 1 for a weak one (wrong, broken), else 0."""
+    if _FIX_STRONG.search(subject or "") or _FIXED_VERB.search(subject or ""):
+        return 2
+    return 1 if _FIX_WEAK.search(subject or "") else 0
+
+
+def _is_fix_claim(bullet: str) -> bool:
+    return bool(_FIX_CLAIM.search(bullet or "") or _FIXED_VERB.search(bullet or ""))
 
 
 def _value_group(value: str) -> Optional[List[str]]:
@@ -2015,16 +2205,31 @@ def _claim_topic(bullet: str, wanted: Set[str]) -> str:
     marks = [i for i, m in enumerate(words) if set(terms(m.group(0))) & wanted]
     if not marks:
         return _excerpt(bullet, 80)
-    first, last = marks[0], min(marks[-1], marks[0] + 11)
+    first = marks[0]
+    # Stay inside the clause of the first shared term.
+    last = first
+    for index in marks[1:]:
+        if index - first > 11 or any(re.search(r"[,.;:)]$", words[k].group(0)) for k in range(last, index)):
+            break
+        last = index
     stop = set(textutil.STOPWORDS)
     extra = 0
     while last + 1 < len(words) and extra < 2 and not re.search(r"[,.;:)]$", words[last].group(0)):
         nxt = words[last + 1].group(0).lower().strip(",.;:()")
-        if nxt in stop or set(terms(nxt)) & _FIX_WORDS or not nxt:
+        if not nxt or nxt in stop or set(terms(nxt)) & _FIX_WORDS:
             break
         last += 1
         extra += 1
-    if first > 0 and words[first - 1].group(0).lower() in ("a", "an", "the"):
+    # "found and fixed a bug where two events ..." -> start right after the fix verb when it is close.
+    moved = False
+    for k in range(first - 1, max(-1, first - 7), -1):
+        word = words[k].group(0)
+        if _FIX_VERB_AT.match(word):
+            first, moved = k + 1, True
+            break
+        if re.search(r"[,.;:)]$", word):
+            break
+    if not moved and first > 0 and words[first - 1].group(0).lower() in ("a", "an", "the"):
         first -= 1
     topic = bullet[words[first].start():words[last].end()].strip(" ,.;:()")
     return one_line(topic, 80)
@@ -2090,7 +2295,8 @@ def _purpose_terms(view: _RepoView, ctx: _Ctx) -> Tuple[List[str], Optional[Dict
             proper.update(t for t in terms(m.group(0)) if t not in code_terms)
     cands = []
     for i, t in enumerate(unique(terms(span.text))):
-        if len(t) < 4 or t[:1].isdigit() or t in textutil.GENERIC_TERMS or t in _GENERIC_NAMES or t in _WEAK:
+        if len(t) < 4 or t[:1].isdigit() or t in textutil.GENERIC_TERMS or t in _GENERIC_NAMES or t in _WEAK \
+                or t in _PURPOSE_SKIP:
             continue
         if t in ctx.name_terms or t in proper:
             continue
@@ -2306,41 +2512,50 @@ def _project_type(view: _RepoView) -> str:
 
 def _component(view: _RepoView, words: str, require_match: bool = False
                ) -> Tuple[Optional[str], Optional[Dict[str, Any]], List[Symbol]]:
-    """The part of the code a level-4 (or storage) question is about: (display, evidence, related symbols)."""
+    """The part of the code a level-4 (or storage) question is about: (display, evidence, related symbols).
+
+    Classes, modules (files) and functions are matched against the keyword list (a keyword also
+    matches the start of a longer word: "clean" matches "cleaner"); the best keyword wins, then
+    classes before modules before functions, then the larger one."""
     keys = [t for w in words.split() for t in terms(w)]
-    rank = {k: i for i, k in enumerate(keys)}
 
     def hit(text: str) -> Optional[int]:
-        found = [rank[t] for t in terms(text) if t in rank]
+        found = [i for i, k in enumerate(keys) for t in terms(text) if t == k or (len(k) >= 4 and t.startswith(k))]
         return min(found) if found else None
 
-    classes = []
+    cands = []
     for s in view.repo.symbols:
-        if s.is_test or s.kind not in ("class", "struct") or _AUX_DIR.search(s.path):
+        if s.is_test or _AUX_DIR.search(s.path) or s.name.startswith("~") or s.name == s.container:
             continue
-        h = hit(s.name)
-        if h is not None:
-            classes.append((h, -len(view.methods_of(s)), s.path, s.start_line, s))
-    if classes:
-        classes.sort(key=lambda c: c[:4])
-        cls = classes[0][4]
-        related = [m for m in view.methods_of(cls) if identifier_group(m.name)]
-        related.sort(key=lambda m: (-view.callers.get(m.name, 0), -(m.end_line - m.start_line), m.start_line))
-        return "%s in %s" % (cls.name, cls.path), view.symbol_ev(cls), related
-    modules = []
+        if s.kind in ("class", "struct"):
+            h = hit(s.name)
+            if h is not None:
+                cands.append((h, 0, -len(view.methods_of(s)), s.path, s.start_line, "class", s))
+        elif s.kind in ("function", "method") and s.end_line - s.start_line + 1 >= 5 and s.name not in ("main",
+                                                                                                      "Main"):
+            h = hit(s.name)
+            if h is not None:
+                cands.append((h, 2, -(s.end_line - s.start_line), s.path, s.start_line, "function", s))
     for f in view.repo.files:
         if f.kind != "code" or f.lines <= 0 or _AUX_DIR.search(f.path) or (f.language or "") in _NON_PROGRAM:
             continue
         h = hit(f.path.rsplit("/", 1)[-1].split(".")[0])
         if h is not None:
-            modules.append((h, -f.lines, f.path))
-    if modules:
-        modules.sort()
-        path = modules[0][2]
-        related = [s for s in view.by_path.get(path, []) if not s.is_test and identifier_group(s.name)
-                   and s.kind in ("function", "method")]
-        related.sort(key=lambda s: (-view.callers.get(s.name, 0), -(s.end_line - s.start_line), s.start_line))
-        return path, view.file_ev(path, 60), related
+            cands.append((h, 1, -f.lines, f.path, 0, "module", f.path))
+    if cands:
+        cands.sort(key=lambda c: c[:5])
+        _h, _c, _size, path, _line, kind, target = cands[0]
+        if kind == "class":
+            related = [m for m in view.methods_of(target) if identifier_group(m.name)]
+            related.sort(key=lambda m: (-view.callers.get(m.name, 0), -(m.end_line - m.start_line), m.start_line))
+            return "%s in %s" % (target.name, target.path), view.symbol_ev(target), related
+        if kind == "module":
+            related = [s for s in view.by_path.get(path, []) if not s.is_test and identifier_group(s.name)
+                       and s.kind in ("function", "method")]
+            related.sort(key=lambda s: (-view.callers.get(s.name, 0), -(s.end_line - s.start_line), s.start_line))
+            return path, view.file_ev(path, 60), related
+        related = [t for t in (view.resolve(n, near=target.path) for n, _l in view.callees(target)) if t is not None]
+        return "%s in %s" % (view.label(target), target.path), view.symbol_ev(target), related
     if require_match:
         return None, None, []
     central = view.central(("class", "struct")) or view.central()
@@ -2354,9 +2569,11 @@ def _component(view: _RepoView, words: str, require_match: bool = False
     return "%s in %s" % (view.label(sym), sym.path), view.symbol_ev(sym), related
 
 
-def _structure_symbol(view: _RepoView) -> Optional[Symbol]:
+def _structure_symbols(view: _RepoView) -> List[Symbol]:
+    """Data structures of the code, best first: classes named like a structure, then classes with
+    several methods, then the most central functions."""
     words = _stems("table hash tree heap queue stack list graph trie bloom filter cache map set index ring buffer "
-                   "matrix grid board bitmap bitset solver heap ledger")
+                   "matrix grid board bitmap bitset solver ledger")
     cands = []
     for s in view.repo.symbols:
         if s.is_test or s.kind not in ("class", "struct") or _AUX_DIR.search(s.path):
@@ -2365,14 +2582,13 @@ def _structure_symbol(view: _RepoView) -> Optional[Symbol]:
         match = 0 if set(terms(s.name)) & words else 1
         if match == 0 or methods >= 2:
             cands.append((match, -methods, s.path, s.start_line, s))
-    if cands:
-        cands.sort(key=lambda c: c[:4])
-        return cands[0][4]
-    central = view.central()
-    return central[0] if central else None
+    cands.sort(key=lambda c: c[:4])
+    out = [c[4] for c in cands]
+    return out + [s for s in view.central() if s not in out][:3]
 
 
-def _handler_symbol(view: _RepoView) -> Optional[Symbol]:
+def _handler_symbols(view: _RepoView) -> List[Symbol]:
+    """Functions that handle requests (handlers, routes, do_GET, ...), most work first."""
     words = _stems("handle handler route router dispatch controller endpoint")
     cands = []
     for s in view.repo.symbols:
@@ -2384,10 +2600,8 @@ def _handler_symbol(view: _RepoView) -> Optional[Symbol]:
         verbs = re.match(r"^do_(GET|POST|PUT|DELETE|PATCH)$", s.name)
         if name_terms & words or verbs:
             cands.append((-len(view.callees(s)), -(s.end_line - s.start_line), s.path, s.start_line, s))
-    if not cands:
-        return None
     cands.sort(key=lambda c: c[:4])
-    return cands[0][4]
+    return [c[4] for c in cands]
 
 
 def _sql_anchor(view: _RepoView) -> Optional[Tuple[str, Optional[Symbol]]]:
@@ -2413,6 +2627,21 @@ def _sql_anchor(view: _RepoView) -> Optional[Tuple[str, Optional[Symbol]]]:
     return None
 
 
+_DANGLING = frozenset("or and a an the with of to for in on such as like including e.g".split())
+
+
+def _req_label(req: Any) -> str:
+    """Short name of a requirement for a question: its label, or the start of its text when the label
+    was cut in the middle of a phrase ("Experience with scheduled jobs or")."""
+    label = one_line(req.label or "", 60).strip()
+    words = label.split()
+    if not words or words[-1].lower().strip(",.;:") in _DANGLING:
+        text = textutil.normalize_space(req.text or "")
+        head = re.split(r"[.:;(]", text, 1)[0].strip() or text
+        label = one_line(head, 70).rstrip("…").strip(" ,")
+    return _sentence_case(label) if label else "this skill"
+
+
 def _req_order(rid: str) -> Tuple[int, str]:
     m = re.match(r"^R(\d+)$", rid or "")
     return (int(m.group(1)), "") if m else (10 ** 6, rid or "")
@@ -2434,7 +2663,7 @@ def _missing_focus(prep: Prep, area: str) -> str:
     concrete = [r for r in prep.jd.requirements if lexicon.concept_of(r.text, r.label) not in (None,)
                 or lexicon.tech_mentions(r.label)]
     if concrete and not prep.jd.vague:
-        return one_line("Job fit: ask how %s was used in the projects." % _sentence_case(concrete[0].label),
+        return one_line("Job fit: ask how %s was used in the projects." % _req_label(concrete[0]),
                         REASON_CHARS)
     return "Job fit: the job description names no concrete skill; ask which project best matches the role and why."
 
@@ -2572,15 +2801,16 @@ _FREE_HIST = re.compile(r"\b(commits?|history|bugs?|fix\w*|debug\w*)\b", re.IGNO
 _FREE_WHAT = re.compile(r"^\W*(what\s+(does|is|was|did)|what's|describe|summari[sz]e|tell me what)\b", re.IGNORECASE)
 
 
-def _free_id(flat: str) -> str:
-    normalized = textutil.normalize_space(textutil.nfkc(flat or "")).lower()
+def _free_id(text: str) -> str:
+    """'q:free:' + the first 10 hex digits of the SHA-1 of the normalized question text."""
+    normalized = textutil.normalize_space(textutil.nfkc((text or "")[:4000])).lower()
     return "q:free:" + hashlib.sha1(normalized.encode("utf-8", "replace")).hexdigest()[:10]
 
 
 def _free(prep: Prep, text: Any) -> Question:
     raw = text if isinstance(text, str) else ("" if text is None else str(text))
     raw = raw[:4000]
-    flat = one_line(raw, QUESTION_CHARS)
+    flat = one_line(raw, QUESTION_CHARS) or "(no question text)"
     qterms = set(terms(raw))
     tokens = set(_IDENT.findall(raw))
     filenames = set(re.findall(r"[\w./-]+\.[A-Za-z0-9]+", raw))
@@ -2615,7 +2845,7 @@ def _free(prep: Prep, text: Any) -> Question:
         if best is None or key < best[0]:
             best = (key, p, index)
     bank = _Bank(prep)
-    qid = _free_id(flat)
+    qid = _free_id(raw)
     if best is None:
         return Question(id=qid, text=flat, reason=_free_reason(area, level, ""), area=area, level=level, project="",
                         repo=None, kind="free", facts=[], min_facts=0, evidence=[])
