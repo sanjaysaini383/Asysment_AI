@@ -225,9 +225,9 @@ Each phase ends with `pytest -q` and `tools/run_all.sh` passing, the status tick
 - [x] Phase 4: question bank and selection policy, AI-only stop rule
 - [x] Phase 5: judge, feedback, notes
 - [x] Phase 6: report, ranking features, `rank` — **MVP, submittable**
-- [ ] Phase 7: synthetic candidates (done), personas (`tools/simulate.py`, done), calibration and `doc/TESTING.md` (in progress); parser review findings (being fixed)
+- [x] Phase 7: synthetic candidates, personas (`tools/simulate.py`), cross-process repro (`tools/repro_check.py`), parser review findings fixed, results in `doc/TESTING.md` (thresholds keep their initial values: the persona rules pass with them)
 - [x] Phase 8: decision: no model. The `null` backend (rules and templates) is deterministic, uses about 30 MB of RAM and no GPU, and answers in milliseconds, which the efficiency score rewards. A small local model for paraphrase matching stays an option if testing shows the judge misses genuine answers.
-- [ ] Phase 9: notebook (`notebook/asysment_copilot.ipynb`, done), Dockerfile (done), run guide (`doc/RUNNING.md`, done), `doc/LATENCY.md` (pending)
+- [x] Phase 9: notebook (`notebook/asysment_copilot.ipynb`), Dockerfile, run guide (`doc/RUNNING.md`), `doc/LATENCY.md`. Before submitting: set `REPO_REF` in the notebook to the submitted commit
 - [ ] Phase 10: bonus (optional, not started)
 
 **User only:**
