@@ -472,11 +472,33 @@ def _keywords(label: str, text: str) -> List[str]:
 
 
 def _concrete(requirement: Requirement) -> bool:
-    """True when the requirement names a skill or technology, not only qualities."""
+    """True when the requirement names a skill or technology, not only qualities.
+
+    Positive evidence only: a technology or language, a known skill area (lexicon concepts such as
+    testing, SQL, HTTP APIs, data structures, Linux, debugging), or a product name written mid-sentence
+    ("Figma"). Ordinary words ("cool stuff", "hit the ground running") are not skills.
+    """
     text = _SOFT_PHRASES.sub(" ", requirement.text)
-    if lexicon.tech_mentions(text) or _SHORT_LANGUAGES.search(text):
+    if lexicon.tech_mentions(text) or _SHORT_LANGUAGES.search(text) or _EXTRA_TECH.search(text):
         return True
-    return any(len(t) >= 2 and not t.isdigit() and t not in _SOFT_TERMS for t in terms(text))
+    label = requirement.label if requirement.label != requirement.text else ""
+    if lexicon.concept_of(text, label) is not None:
+        return True
+    return _named_product(text)
+
+
+def _named_product(text: str) -> bool:
+    """A capitalized, non-soft word that does not start the text or a sentence ("Experience with Figma")."""
+    for index, match in enumerate(re.finditer(r"[A-Za-z][A-Za-z0-9+#.]*", text)):
+        word = match.group(0).rstrip(".")
+        if index == 0 or not word[:1].isupper():
+            continue
+        if text[:match.start()].rstrip().endswith((".", ":", "!", "?", ";")):
+            continue
+        pieces = terms(word)
+        if pieces and all(piece not in _SOFT_TERMS for piece in pieces):
+            return True
+    return False
 
 
 def _vagueness(requirements: List[Requirement]) -> Tuple[bool, Optional[str]]:
