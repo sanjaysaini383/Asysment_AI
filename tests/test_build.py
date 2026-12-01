@@ -266,8 +266,14 @@ Testsuite summary for demo 1.0
     (CATCH2_FAILING, (3, 2, 1, "test cases: 3 | 2 passed | 1 failed")),
     (DOCTEST, (2, 2, 0, "[doctest] test cases: 2 | 2 passed | 0 failed | 0 skipped")),
     (GO_VERBOSE, (3, 2, 1, "ok  \texample.com/kv/util\t0.004s")),
+    # without -v go reports packages, not tests: no counts, only the line
     ("ok  \texample.com/kv\t0.012s\nok  \texample.com/kv/util\t(cached)\n",
-     (None, None, 0, "ok  \texample.com/kv/util\t(cached)")),
+     (None, None, None, "ok  \texample.com/kv/util\t(cached)")),
+    ("ok  \texample.com/kv\t0.012s\nFAIL\texample.com/kv/util\t0.020s\n",
+     (None, None, None, "FAIL\texample.com/kv/util\t0.020s")),
+    ("100% tests passed, 0 tests failed out of 4\n", (4, 4, 0, "100% tests passed, 0 tests failed out of 4")),
+    ("75% tests passed, 1 tests failed out of 4\n\nThe following tests FAILED:\n\t  3 - parse (Failed)\n",
+     (4, 3, 1, "75% tests passed, 1 tests failed out of 4")),
     ("Finished in 0.01 seconds\n5 examples, 1 failure, 1 pending\n", (5, 3, 1, "5 examples, 1 failure, 1 pending")),
     ("5 runs, 10 assertions, 1 failures, 0 errors, 1 skips\n",
      (5, 3, 1, "5 runs, 10 assertions, 1 failures, 0 errors, 1 skips")),
@@ -303,8 +309,13 @@ def test_nothing_to_count():
 
 
 def test_run_output_first_then_build_log_and_last_summary_wins(tmp_path):
-    facts = _facts(tmp_path, build_log="Ran 3 tests in 0.1s\n\nOK\n", run_output="10 passed, 0 failed\n")
+    facts = _facts(tmp_path, build_log="Ran 3 tests in 0.1s\n\nOK\n", run_output="Ran 10 tests in 0.2s\n\nOK\n")
+    assert (facts.tests_total, facts.test_summary_line) == (10, "Ran 10 tests in 0.2s")
+    # a generic line counts only when no text holds a runner's own summary
+    facts = _facts(tmp_path, build_log="compiled into out/\n", run_output="10 passed, 0 failed\n")
     assert (facts.tests_total, facts.test_summary_line) == (10, "10 passed, 0 failed")
+    facts = _facts(tmp_path, build_log="Ran 3 tests in 0.1s\n\nOK\n", run_output="10 passed, 0 failed\n")
+    assert (facts.tests_total, facts.test_summary_line) == (3, "Ran 3 tests in 0.1s")
     facts = _facts(tmp_path, build_log="Ran 3 tests in 0.1s\n\nOK\n", run_output="demo output only\n")
     assert (facts.tests_total, facts.tests_passed, facts.test_summary_line) == (3, 3, "Ran 3 tests in 0.1s")
     two_runs = "Ran 3 tests in 0.1s\n\nOK\n...\nRan 5 tests in 0.2s\n\nFAILED (failures=1)\n"
@@ -314,6 +325,48 @@ def test_run_output_first_then_build_log_and_last_summary_wins(tmp_path):
     facts = _facts(tmp_path, build_log="1..4\n# tests 4\n# pass 4\n# fail 0\n",
                    run_output="ok   GET /api  200\nok   POST /api  201\nsmoke run passed\n")
     assert (facts.tests_total, facts.test_summary_line) == (4, "# tests 4")
+
+
+@pytest.mark.parametrize("run_output", [
+    "Imported 12 notes: 12 succeeded, 0 failed\n",
+    "Requests: 100 total, 98 successful, 2 failed\n",
+    "Health check passed: 3/3\n",
+    "Result: passed=4 failed=0\n",
+])
+def test_program_counters_never_hide_a_runner_summary(tmp_path, run_output):
+    # review finding: a generic line in the run output replaced the build log's unittest summary
+    facts = _facts(tmp_path, build_log="....\n---\nRan 61 tests in 0.05s\n\nOK\n", run_output=run_output)
+    assert (facts.tests_total, facts.tests_passed, facts.tests_failed, facts.test_summary_line) == (
+        61, 61, 0, "Ran 61 tests in 0.05s")
+
+
+def test_succeeded_counts_tests_only_on_a_line_that_names_tests():
+    assert _counts("Imported 12 notes: 12 succeeded, 0 failed\n") == (None, None, None, None)
+    assert _counts("Requests: 100 total, 98 successful, 2 failed\n") == (None, None, None, None)
+    assert _counts("Uploads: success=5 failed=0\n") == (None, None, None, None)
+    assert _counts("12 tests succeeded, 1 failed\n") == (13, 12, 1, "12 tests succeeded, 1 failed")
+    assert _counts("Tests: 9, successful: 9, failed: 0\n") == (9, 9, 0, "Tests: 9, successful: 9, failed: 0")
+
+
+def test_a_summary_without_tests_does_not_replace_one_with_tests():
+    cargo = ("running 20 tests\n"
+             "test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n"
+             "\n   Doc-tests kv\n\nrunning 0 tests\n"
+             "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n")
+    assert _counts(cargo) == (20, 20, 0, "test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out")
+    assert _counts("Ran 0 tests in 0.000s\n\nNO TESTS RAN\n") == (0, 0, 0, "Ran 0 tests in 0.000s")
+
+
+def test_go_packages_without_counts(tmp_path):
+    # review finding: tests_failed held a number of packages while the other counts were None
+    packages = "ok  \texample.com/x\t0.003s\nFAIL\texample.com/y\t0.100s\n"
+    total, passed, failed, line = _counts(packages)
+    assert (total, passed, failed) == (None, None, None) and line == "FAIL\texample.com/y\t0.100s"
+    # a package line is not a test: it neither hides counts elsewhere nor is counted as one
+    facts = _facts(tmp_path, build_log="Ran 3 tests in 0.1s\n\nOK\n", run_output=packages)
+    assert (facts.tests_total, facts.test_summary_line) == (3, "Ran 3 tests in 0.1s")
+    facts = _facts(tmp_path, build_log="ok 1 - adds\nok 2 - subtracts\n", run_output=packages)
+    assert (facts.tests_total, facts.tests_passed, facts.test_summary_line) == (2, 2, "ok 2 - subtracts")
 
 
 # ------------------------------------------------------------------------- errors and missing files
@@ -347,6 +400,13 @@ def test_error_lines_of_failing_runs():
      "src/a.c:1:10: fatal error: 'core.h' file not found"),
     ("main.cpp:(.text+0x1e): undefined reference to `kv_open'\ncollect2: error: ld returned 1 exit status\n", [],
      "main.cpp:(.text+0x1e): undefined reference to `kv_open'"),
+    ("Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'express' imported from /app/index.js\n", ["express"],
+     "Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'express' imported from /app/index.js"),
+    ("make: g++: Command not found\nmake: *** [Makefile:4: all] Error 127\n", ["g++"], "make: g++: Command not found"),
+    ("main.go:4:2: no required module provides package github.com/x/kv; to add it:\n\tgo get github.com/x/kv\n",
+     ["github.com/x/kv"], "main.go:4:2: no required module provides package github.com/x/kv; to add it:"),
+    ('main.go:4:2: cannot find package "github.com/x/kv" in any of:\n', ["github.com/x/kv"],
+     'main.go:4:2: cannot find package "github.com/x/kv" in any of:'),
 ])
 def test_missing_files_and_errors(tmp_path, log, missing, error):
     facts = _facts(tmp_path, build_log=log, status="failure", build_exit_code=1, run_command=None,
@@ -373,6 +433,15 @@ def test_lines_that_are_not_errors():
     ])
     assert find_error_lines(text) == []
     assert find_missing_files(text) == []
+    assert find_missing_files("GET /notes/9 -> 404\nStatus: Not Found\n") == []   # an HTTP reply, not a file
+
+
+def test_npm_error_lines():
+    log = ("> app@1.0.0 test\n> node --test\n\nnot ok 1 - adds\n"
+           "npm ERR! code ELIFECYCLE\nnpm ERR! Test failed.  See above for more details.\n")
+    assert find_error_lines(log) == ["not ok 1 - adds", "npm ERR! code ELIFECYCLE",
+                                     "npm ERR! Test failed.  See above for more details."]
+    assert find_error_lines("npm error code 1\nnpm error path /app\n") == ["npm error code 1", "npm error path /app"]
 
 
 def test_error_lines_are_capped_and_unique():

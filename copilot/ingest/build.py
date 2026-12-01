@@ -4,19 +4,23 @@
 run output. Either file may be missing or unreadable: the log then becomes "" and the output
 None, and nothing raises. Everything reported is copied from those two texts:
 
-- Test counts come from the last test-runner summary in the run output, else the last one in
-  the build log. Supported: unittest, node --test / TAP, pytest, jest, vitest, mocha,
-  Maven/Surefire, JUnit 4 and 5, Gradle, googletest, Catch2, doctest, go test, RSpec, minitest,
-  PHPUnit, cargo, automake, and generic lines such as "52 passed, 0 failed", "5/6 tests passed",
-  "All 8 tests passed", "passed: 5 failed: 1". Without any summary, per-test result lines
-  ("PASS name", "ok 3 - name", "test_x ... ok", "✓ name") are counted.
+- Test counts come from a test-runner summary, searched in this order: a runner's own summary
+  in the run output, then in the build log (unittest, node --test / TAP, pytest, jest, vitest,
+  mocha, Maven/Surefire, JUnit 4 and 5, Gradle, googletest, Catch2, doctest, CTest, go test,
+  RSpec, minitest, PHPUnit, cargo, automake); then a generic line in the run output, then in the
+  build log ("52 passed, 0 failed", "5/6 tests passed", "All 8 tests passed", "passed: 5
+  failed: 1"), so a program's own counters ("12 succeeded, 0 failed") never hide a runner's
+  summary. Within one text the last summary wins, except that a summary that counted no test
+  does not replace one that did. Without any summary, per-test result lines ("PASS name",
+  "ok 3 - name", "test_x ... ok", "✓ name") are counted.
 - `test_summary_line` is the exact line the counts came from.
 - `error_lines` are up to 10 exact lines that show errors, in order (build log first).
 - `missing_files` are the files, modules and packages the build or the run could not find.
 
 Count semantics: `tests_total` includes skipped tests, `tests_failed` includes errors, so
 passed + failed can be lower than total. `go test` without -v reports packages, not tests: then
-`tests_total` and `tests_passed` are None and `tests_failed` is the number of failed packages.
+the three counts are None and `test_summary_line` is the last package line ("ok  pkg  0.01s");
+whether the packages passed is in `status` and the exit codes.
 
 Reported lines are stripped of surrounding whitespace only, so each one is a substring of its
 log and can be the quote of a `build` evidence item.
@@ -94,23 +98,20 @@ class _Text(object):
     def __init__(self, text: str):
         self.raw = text.split("\n")
         self.plain = [_plain(line) for line in self.raw]
-        self._go: Optional[Tuple[int, int, int, int]] = None
+        self._go: Optional[Tuple[int, int, int]] = None
 
-    def go_tally(self) -> Tuple[int, int, int, int]:
-        """(passed tests, failed tests, skipped tests, failed packages) of `go test` output."""
+    def go_tally(self) -> Tuple[int, int, int]:
+        """(passed, failed, skipped) tests of `go test -v` output ("--- PASS: TestX")."""
         if self._go is None:
-            passed = failed = skipped = failed_packages = 0
+            passed = failed = skipped = 0
             for raw in self.raw:
-                line = _ANSI.sub("", raw).rstrip()
-                test = _GO_TEST.match(line)
+                test = _GO_TEST.match(_ANSI.sub("", raw).rstrip())
                 if test:
                     word = test.group(1)
                     passed += word == "PASS"
                     failed += word == "FAIL"
                     skipped += word == "SKIP"
-                elif _GO_PKG.match(line.strip()) and line.strip().startswith("FAIL"):
-                    failed_packages += 1
-            self._go = (passed, failed, skipped, failed_packages)
+            self._go = (passed, failed, skipped)
         return self._go
 
     def following(self, i: int, count: int) -> List[str]:
@@ -361,6 +362,30 @@ def _catch(text: _Text, i: int, s: str) -> Optional[Counts]:
     return int(m.group(1)), items.get("passed", 0), items.get("failed", 0)
 
 
+# CTest (CMake): "100% tests passed, 0 tests failed out of 4"
+_CTEST = re.compile(r"^(\d+)% tests passed,\s*(\d+) tests? failed out of (\d+)\b")
+
+
+def _ctest(text: _Text, i: int, s: str) -> Optional[Counts]:
+    m = _CTEST.match(s)
+    if not m:
+        return None
+    total, failed = int(m.group(3)), int(m.group(2))
+    return total, max(0, total - failed), failed
+
+
+# cargo test: "test result: FAILED. 4 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out"
+_CARGO = re.compile(r"^test result: (?:ok|FAILED)\.\s+(\d+) passed;\s+(\d+) failed;\s+(\d+) ignored\b")
+
+
+def _cargo(text: _Text, i: int, s: str) -> Optional[Counts]:
+    m = _CARGO.match(s)
+    if not m:
+        return None
+    passed, failed, ignored = int(m.group(1)), int(m.group(2)), int(m.group(3))
+    return passed + failed + ignored, passed, failed
+
+
 # go test: "ok  \tpkg\t0.012s" / "FAIL\tpkg\t0.020s" (anchor), "--- PASS: TestX (0.00s)" (counted)
 _GO_PKG = re.compile(r"^(ok|FAIL)\s+(\S+)\s+(?:[\d.]+m?s\b|\(cached\)|\[[^\]]*\])")
 _GO_TEST = re.compile(r"^--- (PASS|FAIL|SKIP): ")
@@ -369,10 +394,10 @@ _GO_TEST = re.compile(r"^--- (PASS|FAIL|SKIP): ")
 def _go(text: _Text, i: int, s: str) -> Optional[Counts]:
     if not _GO_PKG.match(s):
         return None
-    passed, failed, skipped, failed_packages = text.go_tally()
+    passed, failed, skipped = text.go_tally()
     if passed or failed or skipped:
         return passed + failed + skipped, passed, failed
-    return None, None, failed_packages
+    return None, None, None  # package results only ("go test" without -v): no test counts
 
 
 # RSpec: "5 examples, 1 failure, 1 pending"
@@ -419,13 +444,20 @@ def _automake(text: _Text, i: int, s: str) -> Optional[Counts]:
     return total, values["PASS"], failed
 
 
-# Generic: "52 passed, 0 failed", cargo's "5 passed; 0 failed; 1 ignored", "10 passed and 2 failed"
+# The generic forms below also turn up in a program's own output ("Imported 12 notes: 12
+# succeeded, 0 failed", "Requests: 98 successful, 2 failed"). "passed" and "passing" are test
+# words; "succeeded" and "successful" count as passed tests only on a line that names tests.
+_TEST_WORD = re.compile(r"\b(?:tests?|specs?|checks?|cases?|assertions?|examples?|suites?|testcases?)\b",
+                        re.IGNORECASE)
+
+# Generic: "52 passed, 0 failed", "10 passed and 2 failed", "12 tests succeeded, 1 failed"
 _GENERIC_ITEM = re.compile(
     r"(\d+)\s+(?:tests?\s+|checks?\s+|test cases?\s+|cases?\s+|specs?\s+)?"
     r"(passed|passing|succeeded|successful|failed|failing|failures?|errors?|skipped|ignored|pending|todo|total)\b",
     re.IGNORECASE,
 )
-_PASS_WORDS = ("passed", "passing", "succeeded", "successful")
+_PASS_WORDS = ("passed", "passing")
+_SUCCESS_WORDS = ("succeeded", "successful")
 _FAIL_WORDS = ("failed", "failing", "failure", "failures", "error", "errors")
 _SKIP_WORDS = ("skipped", "ignored", "pending", "todo")
 
@@ -434,9 +466,10 @@ def _generic_items(text: _Text, i: int, s: str) -> Optional[Counts]:
     passed = failed = skipped = 0
     total = None
     has_pass = has_fail = False
+    tests_named = bool(_TEST_WORD.search(s))
     for number, word in _GENERIC_ITEM.findall(s):
         word = word.lower()
-        if word in _PASS_WORDS:
+        if word in _PASS_WORDS or (tests_named and word in _SUCCESS_WORDS):
             passed += int(number)
             has_pass = True
         elif word in _FAIL_WORDS:
@@ -499,14 +532,15 @@ def _n_passed(text: _Text, i: int, s: str) -> Optional[Counts]:
 
 
 # Generic key-value: "passed: 5 failed: 1", "Failed: 0, Passed: 12, Skipped: 0, Total: 12"
-_KV_PASS = re.compile(r"\b(?:passed|passing|pass|successful|succeeded|success)\s*[:=]\s*(\d+)", re.IGNORECASE)
+_KV_PASS = re.compile(r"\b(?:passed|passing|pass)\s*[:=]\s*(\d+)", re.IGNORECASE)
+_KV_SUCCESS = re.compile(r"\b(?:successful|succeeded|success)\s*[:=]\s*(\d+)", re.IGNORECASE)
 _KV_FAIL = re.compile(r"\b(?:failed|failing|fail|failures?|errors?)\s*[:=]\s*(\d+)", re.IGNORECASE)
 _KV_TOTAL = re.compile(r"\b(?:total|tests|ran)\s*[:=]\s*(\d+)", re.IGNORECASE)
 _KV_SKIP = re.compile(r"\b(?:skipped|ignored|pending|skips?)\s*[:=]\s*(\d+)", re.IGNORECASE)
 
 
 def _key_values(text: _Text, i: int, s: str) -> Optional[Counts]:
-    passed = _KV_PASS.search(s)
+    passed = _KV_PASS.search(s) or (_KV_SUCCESS.search(s) if _TEST_WORD.search(s) else None)
     if not passed:
         return None
     failed, total, skipped = _KV_FAIL.search(s), _KV_TOTAL.search(s), _KV_SKIP.search(s)
@@ -520,14 +554,26 @@ def _key_values(text: _Text, i: int, s: str) -> Optional[Counts]:
     return _counts(n_total, n_pass, n_fail)
 
 
-_PARSERS: Sequence[Callable[[_Text, int, str], Optional[Counts]]] = (
+Parser = Callable[[_Text, int, str], Optional[Counts]]
+
+# A test runner's own summary format: always a test count.
+_RUNNER_PARSERS: Sequence[Parser] = (
     _unittest, _tap_summary, _pytest, _jest, _vitest, _mocha, _surefire, _ok_tests, _phpunit, _junit5,
-    _gradle, _gtest, _catch, _go, _rspec, _minitest, _automake,
-    _generic_items, _ratio, _all_passed, _n_passed, _key_values,
+    _gradle, _gtest, _catch, _ctest, _cargo, _go, _rspec, _minitest, _automake,
 )
+# Generic wording: only used when no text holds a runner's summary.
+_GENERIC_PARSERS: Sequence[Parser] = (_generic_items, _ratio, _all_passed, _n_passed, _key_values)
 
 
-def _last_summary(text: _Text) -> Optional[Summary]:
+def _counted(summary: Summary) -> bool:
+    """True when the summary counted at least one test."""
+    return any(n for n in summary[:3])
+
+
+def _last_summary(text: _Text, parsers: Sequence[Parser]) -> Optional[Summary]:
+    """The last summary line of the text that one of the parsers accepts. A summary that counted
+    no test (cargo's doc tests, a second run that found nothing) does not replace an earlier one
+    that did."""
     found: Optional[Summary] = None
     for i, s in enumerate(text.plain):
         if not s or (not any(c.isdigit() for c in s) and "cached" not in s):
@@ -538,10 +584,12 @@ def _last_summary(text: _Text) -> Optional[Summary]:
                 continue
         if _NOT_SUMMARY.search(s):
             continue
-        for parser in _PARSERS:
+        for parser in parsers:
             counts = parser(text, i, s)
             if counts is not None:
-                found = (counts[0], counts[1], counts[2], _exact(text.raw[i]))
+                summary = (counts[0], counts[1], counts[2], _exact(text.raw[i]))
+                if found is None or _counted(summary) or not _counted(found):
+                    found = summary
                 break
     return found
 
@@ -563,8 +611,8 @@ _CONCLUSION = re.compile(
 def _line_result(raw: str) -> Optional[Tuple[str, str]]:
     """(family, "pass" | "fail" | "skip") of one per-test result line, else None."""
     line = _ANSI.sub("", raw).rstrip()
-    if not line:
-        return None
+    if not line or _GO_PKG.match(line.strip()):
+        return None  # "ok  \tpkg\t0.01s" reports a package, not a test
     if not line[0].isspace():
         m = _TAP_LINE.match(line)
         if m:
@@ -625,21 +673,29 @@ def _count_lines(text: _Text) -> Optional[Summary]:
 
 
 def summarize_tests(*texts: Optional[str]) -> Summary:
-    """(total, passed, failed, summary line) from the first text that has a test summary.
+    """(total, passed, failed, summary line) of the tests the texts report.
 
-    Pass the run output before the build log. When no text has a summary, per-test result
-    lines are counted, again in the order given. All four are None when nothing is found.
+    Pass the run output before the build log. A runner's own summary in any text comes first
+    (in the order given), then a generic summary line ("52 passed, 0 failed"), then per-test
+    result lines, again in the order given. A summary without counts (`go test` without -v)
+    is returned only when nothing else is found. All four are None when nothing is found.
     """
     parsed = [_Text(t) for t in texts if t]
-    for text in parsed:
-        found = _last_summary(text)
-        if found is not None:
+    countless: Optional[Summary] = None
+    for parsers in (_RUNNER_PARSERS, _GENERIC_PARSERS):
+        for text in parsed:
+            found = _last_summary(text, parsers)
+            if found is None:
+                continue
+            if found[0] is None and found[1] is None and found[2] is None:
+                countless = countless or found
+                continue
             return found
     for text in parsed:
         found = _count_lines(text)
         if found is not None:
             return found
-    return None, None, None, None
+    return countless or (None, None, None, None)
 
 
 # --------------------------------------------------------------------------------------- errors
@@ -661,6 +717,8 @@ _ERROR_PATTERNS = (
                r"|\b(?:module|package|file|class|symbol|header|library|target|executable|program|directory)s?\b"
                r"[^.]{0,40}\bnot found\b", re.IGNORECASE),
     re.compile(r"\bsegmentation fault\b|\bcore dumped\b|^panic:", re.IGNORECASE),
+    re.compile(r"^npm (?:ERR!|error)(?:\s|$)"),                     # npm 6-9 "npm ERR!", npm 10 "npm error"
+    re.compile(r"\bno required module provides package\b"),         # go modules
 )
 # Lines that report a passing test: never error lines, even when the test name mentions an error.
 _PASS_LINE = re.compile(
@@ -671,9 +729,9 @@ _PASS_LINE = re.compile(
 _ZERO_COUNTER = re.compile(r"^#?\s*[A-Za-z][A-Za-z ]*\s*[:=]\s*0\s*$")
 # Cheap first tests (lower-case words), so that only candidate lines meet the full pattern lists.
 _ERROR_WORDS = ("error", "fail", "traceback", "exception", "undefined", "no such", "cannot", "not found", "not ok",
-                "segmentation", "core dumped", "panic", "***", "no rule")
+                "segmentation", "core dumped", "panic", "***", "no rule", "npm err", "no required module")
 _MISSING_WORDS = ("no such", "not found", "cannot", "can't", "no module", "does not exist", "enoent", "no rule",
-                  "could not find", "source file")
+                  "could not find", "source file", "no required module")
 
 
 def _has_word(line: str, words: Sequence[str]) -> bool:
@@ -707,7 +765,7 @@ def find_error_lines(*texts: Optional[str], limit: int = MAX_ERROR_LINES) -> Lis
 _MISSING_PATTERNS = (
     re.compile(r"fatal error:\s*['\"<]?([^'\"<>:\s]+)['\">]?:?\s*(?:No such file or directory|file not found)",
                re.IGNORECASE),                                                         # gcc, clang
-    re.compile(r"Cannot find module\s+['\"]([^'\"]+)['\"]"),                           # node
+    re.compile(r"Cannot find (?:module|package)\s+['\"]([^'\"]+)['\"]"),               # node (CommonJS, ESM)
     re.compile(r"No module named\s+['\"]?([\w.]+)['\"]?"),                             # python
     re.compile(r"No such file or directory:\s*['\"]([^'\"]+)['\"]"),                   # python FileNotFoundError
     re.compile(r"\bpackage\s+([\w.]+)\s+does not exist"),                               # javac
@@ -718,7 +776,9 @@ _MISSING_PATTERNS = (
     re.compile(r"Could not find or load main class\s+([\w.$]+)"),                       # java
     re.compile(r"cannot open source file\s+\"([^\"]+)\""),                              # EDG / MSVC
     re.compile(r"([^\s:'\"]+):\s*No such file or directory"),                           # sh, cat, gcc
-    re.compile(r"([^\s:'\"]+):\s*(?:command )?not found\s*$"),                          # sh
+    re.compile(r"([^\s:'\"]+):\s*(?:[Cc]ommand )?not found\s*$"),                       # sh, make (not "404 Not Found")
+    re.compile(r"no required module provides package\s+([\w./-]+)"),                   # go modules
+    re.compile(r"cannot find package\s+\"([^\"]+)\""),                                  # go (GOPATH)
 )
 _NOT_A_FILE = frozenset("error warning fatal note info debug sh bash zsh dash make line npm err err! "
                         "command module package file".split())

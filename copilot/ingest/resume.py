@@ -17,7 +17,10 @@ then bullets:
 Title forms: "Name - tagline (dates)", "Name - tagline | dates", "Name — tagline",
 "Name | tagline | dates", "Name (dates)", "Name: tagline", "NAME". Wrapped bullet lines are joined
 to their bullet with one space (quotes are compared after collapsing whitespace, so the joined text
-is still found in the resume).
+is still found in the resume). Projects need no blank line between them: a line right under a
+bullet starts a new project when it looks like a title and not like the rest of a wrapped bullet
+(see `_continues_bullet`). Dates may also be a season ("Fall 2024") or an academic year
+("2023-24"). A technology name with a dot and a slash ("Socket.io/Redis") is not a link.
 
 Fairness: `scrubbed_text` keeps only the skills, projects and experience/work sections, without
 link lines (their handles often spell the name), contact details, or the employer/college header
@@ -624,16 +627,23 @@ def _bare_shape(s: str) -> bool:
             and _find_dates(s, lenient=False) is None and not _urls(s))
 
 
+def _acronym_like(s: str) -> bool:
+    """An ALL CAPS line that can be the end of a wrapped bullet: only short words ("SSH", "REST
+    API", "AWS EC2") or technology names ("POSTGRESQL"). A longer word that names no technology
+    ("PATHFINDER", "CHAT SERVER") is not an acronym."""
+    return all(len(word) < 6 or lexicon.tech_mentions(word) for word in re.findall(r"[A-Za-z]+", s))
+
+
 def _same_shape(s: str, title_line: str, full: bool) -> bool:
     """The line is shaped like the current project's own title, as the titles of one resume are:
-    both bold, both a short plain name, or both ALL CAPS (only when the line above had room for the
-    line's first word: after a full line an ALL CAPS word is more likely a wrapped acronym)."""
+    both bold, both a short plain name, or both ALL CAPS (after a full line, only when the line is
+    not acronym-like: there an ALL CAPS word such as "SSH" is more likely a wrapped acronym)."""
     md = _MD_HEADING.match(title_line)
     title = _strip_bullet(md.group(2) if md else title_line)
     if not title:
         return False
     if _caps_shape(s) and _caps_shape(title):
-        return not full
+        return not full or not _acronym_like(s)
     if _BOLD_START.match(s) and _BOLD_START.match(title):
         return True
     return _bare_shape(s) and _bare_shape(title)

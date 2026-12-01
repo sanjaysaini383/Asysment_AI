@@ -302,6 +302,149 @@ def test_two_projects_without_blank_lines():
     assert [p.line_no for p in resume.projects] == [1, 4]
 
 
+def _projects(text):
+    return [(p.name, p.tagline, p.dates_text, p.url, p.bullets) for p in parse_resume(text).projects]
+
+
+def test_every_title_form_after_bullets_without_a_full_stop():
+    # review finding: with no blank line, a title under a bullet without "." was joined to the bullet
+    assert _projects("X\nPROJECTS\nFoo - a thing\n- did a\n- did more\nBar - other thing\n- did b\n") == [
+        ("Foo", "a thing", None, None, ["did a", "did more"]), ("Bar", "other thing", None, None, ["did b"])]
+    assert _projects("X\nPROJECTS\nFoo: a thing\n- did a\nBar: other thing\n- did b\n") == [
+        ("Foo", "a thing", None, None, ["did a"]), ("Bar", "other thing", None, None, ["did b"])]
+    assert _projects("X\nPROJECTS\nFOO\n- did a\nBAR\n- did b\n") == [
+        ("FOO", "", None, None, ["did a"]), ("BAR", "", None, None, ["did b"])]
+    assert _projects("X\nPROJECTS\nLedger | money app | Mar 2025\n- x\nSolo (Sept 2025)\n- y\n") == [
+        ("Ledger", "money app", "Mar 2025", None, ["x"]), ("Solo", "", "Sept 2025", None, ["y"])]
+    # the second project keeps its own link: the first one does not take it
+    assert _projects("X\nPROJECTS\nFoo - a thing (2024)\n1. first claim\n2) second claim\nBar\n"
+                     "GitHub: https://github.com/x/bar\n* star bullet\n") == [
+        ("Foo", "a thing", "2024", None, ["first claim", "second claim"]),
+        ("Bar", "", None, "https://github.com/x/bar", ["star bullet"])]
+    assert _projects(u"## Projects\n**Foo** | Python, Flask | [GitHub](https://github.com/x/foo)\n- did a\n"
+                     u"**Bar** — CLI tool\n- did b\n") == [
+        ("Foo", "Python, Flask", None, "https://github.com/x/foo", ["did a"]), ("Bar", "CLI tool", None, None, ["did b"])]
+    assert _projects("X\nPROJECTS\nTlawng Raft - browser game\n- Built a canvas game\nselfchat - notes tool\n"
+                     "- Wrote a CLI\n") == [("Tlawng Raft", "browser game", None, None, ["Built a canvas game"]),
+                                            ("selfchat", "notes tool", None, None, ["Wrote a CLI"])]
+    assert _projects("X\nPROJECTS\nWeather App\n- Shows forecasts\nNotes Hub\n- Syncs notes\n") == [
+        ("Weather App", "", None, None, ["Shows forecasts"]), ("Notes Hub", "", None, None, ["Syncs notes"])]
+
+
+def test_wrapped_bullets_are_still_joined_when_titles_have_no_blank_line():
+    text = ("PROJECTS\n"
+            "Ledger - expense tracker (2024)\n"
+            "- Built a REST API with Node.js and\n"
+            "Express that stores every expense in PostgreSQL\n"
+            "- Deployed the service and the database to a managed cluster on\n"
+            "Kubernetes\n"
+            "- Designed and built the board from scratch over three months, with a Node.js\n"
+            "REST API and a plain JavaScript front end, using\n"
+            "no frameworks\n"
+            "Notes - markdown notes tool (2025)\n"
+            "- Wrote a sync tool\n")
+    ledger, notes = parse_resume(text).projects
+    assert ledger.bullets == [
+        "Built a REST API with Node.js and Express that stores every expense in PostgreSQL",
+        "Deployed the service and the database to a managed cluster on Kubernetes",
+        "Designed and built the board from scratch over three months, with a Node.js REST API and a plain "
+        "JavaScript front end, using no frameworks"]
+    assert (notes.name, notes.bullets) == ("Notes", ["Wrote a sync tool"])
+    for bullet in ledger.bullets:
+        assert _in_text(bullet, text)
+    # an ALL CAPS word under a full line is a wrapped acronym; under a short line it is a title
+    caps = ("PROJECTS\n"
+            "QUIZZER\n"
+            "- Syncs Markdown notes between a laptop, a phone and a tablet through plain\n"
+            "SSH\n"
+            "- Detects edit conflicts\n"
+            "NOTESYNC\n"
+            "- Runs from cron\n")
+    assert [(p.name, p.bullets) for p in parse_resume(caps).projects] == [
+        ("QUIZZER", ["Syncs Markdown notes between a laptop, a phone and a tablet through plain SSH",
+                     "Detects edit conflicts"]),
+        ("NOTESYNC", ["Runs from cron"])]
+
+
+def test_all_caps_title_under_a_full_bullet_line():
+    # review finding ("NAME" alone was swallowed), long-bullet variant: under a full line only an
+    # acronym-like ALL CAPS line (short words or technology names) continues the bullet
+    long_bullet = "- Wrote 40 unit tests with pytest for scoring and the timer logic\n"
+    assert _projects("PROJECTS\nQUIZZER\n" + long_bullet + "PATHFINDER\n- Implemented A* search on grid mazes\n") == [
+        ("QUIZZER", "", None, None, ["Wrote 40 unit tests with pytest for scoring and the timer logic"]),
+        ("PATHFINDER", "", None, None, ["Implemented A* search on grid mazes"])]
+    assert [p.name for p in parse_resume("PROJECTS\nQUIZZER\n" + long_bullet + "CHAT SERVER\n- Socket server\n")
+            .projects] == ["QUIZZER", "CHAT SERVER"]
+    for tail in ("through the GitHub\nREST API", "in plain\nPOSTGRESQL"):
+        bullet = "- Stores every quiz, every answer and every score of a class and reads them " + tail
+        resume = parse_resume("PROJECTS\nQUIZZER\n" + bullet + "\n- Caches results\n")
+        assert [(p.name, p.bullets) for p in resume.projects] == [
+            ("QUIZZER", [bullet[2:].replace("\n", " "), "Caches results"])]
+
+
+def test_section_words_as_project_titles():
+    # review finding: "RESEARCH TOOL" became a section, its project was lost and the rest went to skills
+    resume = parse_resume("JANE DOE\nPROJECTS\nRESEARCH TOOL\nhttps://github.com/jd/rt\n- Indexes papers.\n"
+                          "CHAT SERVER (Jan 2025)\n- Socket server.\nSKILLS\nLanguages: Python\n")
+    assert resume.section_titles == ["PROJECTS", "SKILLS"]
+    assert [(p.name, p.url, p.dates_text, p.bullets) for p in resume.projects] == [
+        ("RESEARCH TOOL", "https://github.com/jd/rt", None, ["Indexes papers."]),
+        ("CHAT SERVER", None, "Jan 2025", ["Socket server."])]
+    assert resume.skills == ["Python"]
+    title_case = parse_resume("Jane Doe\njane@x.com\n\nEducation\nB.Tech (2022 - 2026)\n\nProjects\n"
+                              "Hackathon Platform\ngithub.com/jd/hack\n- Built registration.\n"
+                              "Weather App - forecast viewer (2024)\n- Uses an API.\n\nSkills\nPython, Go\n")
+    assert title_case.section_titles == ["Education", "Projects", "Skills"]
+    assert [(p.name, p.url) for p in title_case.projects] == [("Hackathon Platform", "github.com/jd/hack"),
+                                                               ("Weather App", None)]
+    # a later project title made of section words, followed by its repository link
+    later = parse_resume("PROJECTS\nChat Server - sockets (2024)\n- Rooms.\n\nRESEARCH TOOL\n"
+                         "https://github.com/jd/rt\n- Indexes papers.\n\nACHIEVEMENTS\n- First place.\n")
+    assert later.section_titles == ["PROJECTS", "ACHIEVEMENTS"]
+    assert [p.name for p in later.projects] == ["Chat Server", "RESEARCH TOOL"]
+    # a deeper Markdown heading inside "## Projects" is a project title
+    md = parse_resume("## Projects\n### Research Tool\n- Indexes papers.\n### Chat Server\n- Rooms.\n"
+                      "## Skills\n- Python\n")
+    assert md.section_titles == ["Projects", "Skills"] and [p.name for p in md.projects] == [
+        "Research Tool", "Chat Server"]
+    # real headings after the projects stay headings, also when a profile or credential link follows
+    linked = parse_resume("PROJECTS\nChat Server - sockets (2024)\n- Rooms.\n\nLINKS\nhttps://github.com/jane/dotfiles\n"
+                          "\nCERTIFICATIONS\nhttps://coursera.example/verify/AB12\n")
+    assert linked.section_titles == ["PROJECTS", "LINKS", "CERTIFICATIONS"]
+    assert [p.name for p in linked.projects] == ["Chat Server"]
+
+
+def test_technology_names_with_a_dot_and_a_slash_are_not_links():
+    # review finding: "Socket.io/Redis" and "ASP.NET/C#" became the project url and cut the tagline
+    text = ("X\nPROJECTS\nChatApp - real-time chat with Socket.io/Redis (2024)\n- Built rooms.\n\n"
+            "ShopAPI - e-commerce backend in ASP.NET/C# (2023)\n- Built cart.\n\n"
+            "Notes - notes app (2025)\nGitHub.com/jane/notes\n- Synced notes.\n\n"
+            "SKILLS\nWeb: Node.js/Express, Socket.io/Redis, React\n")
+    resume = parse_resume(text)
+    assert [(p.name, p.tagline, p.url) for p in resume.projects] == [
+        ("ChatApp", "real-time chat with Socket.io/Redis", None),
+        ("ShopAPI", "e-commerce backend in ASP.NET/C#", None),
+        ("Notes", "notes app", "GitHub.com/jane/notes")]
+    assert "ChatApp - real-time chat with Socket.io/Redis (2024)" in resume.scrubbed_text
+    assert "ShopAPI - e-commerce backend in ASP.NET/C# (2023)" in resume.scrubbed_text
+    assert resume.skills == ["Node.js/Express", "Socket.io/Redis", "React"]
+    # a bare non-repository link inside a title is not the project's link; a repository link line is
+    demo = parse_resume("PROJECTS\nRaft - browser game | raft.example.app/play | 2026\n"
+                        "Code: https://github.com/x/raft\n- Built it.\n")
+    assert [(p.tagline, p.url) for p in demo.projects] == [("browser game", "https://github.com/x/raft")]
+
+
+def test_season_dates_and_short_academic_years():
+    # review finding: "(Fall 2024)" left "(Fall" in the tagline; "2023-24" was not a date
+    resume = parse_resume("PROJECTS\nCompiler - toy compiler (Fall 2024)\n- Parses C.\n\n"
+                          "Mentor Bot - discord bot (2023-24)\n- Answers questions.\n\n"
+                          "Intern Tool - dashboard (Summer Internship 2024)\n- Shows charts.\n")
+    assert [(p.name, p.tagline, p.dates_text, p.start, p.end) for p in resume.projects] == [
+        ("Compiler", "toy compiler", "Fall 2024", (2024, 1), (2024, 12)),
+        ("Mentor Bot", "discord bot", "2023-24", (2023, 1), (2024, 12)),
+        ("Intern Tool", "dashboard (Summer Internship)", "2024", (2024, 1), (2024, 12))]
+
+
 def test_numbered_titles_and_nested_bullets():
     nested = ("PROJECTS\n"
               "1. Driftwood - ocean drift simulator (2024)\n"
@@ -479,6 +622,13 @@ def test_deterministic():
     ("2025-03", (2025, 3), (2025, 3)),
     ("Jan '26", (2026, 1), (2026, 1)),
     ("Dec. 2025 to Jan. 2026", (2025, 12), (2026, 1)),
+    ("Fall 2024", (2024, 1), (2024, 12)),
+    ("Summer 2023 - Spring 2024", (2023, 1), (2024, 12)),
+    ("2023-24", (2023, 1), (2024, 12)),
+    ("2023 - 24", (2023, 1), (2024, 12)),
+    (u"2023–24", (2023, 1), (2024, 12)),
+    ("1999-00", (1999, 1), (2000, 12)),
+    ("2023-05", (2023, 5), (2023, 5)),
     ("Present", None, None),
     ("soon", None, None),
     (None, None, None),

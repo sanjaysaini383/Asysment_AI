@@ -184,6 +184,54 @@ def test_wrapped_bullets_indented_or_not():
                                                            "Linux"]
 
 
+def test_bold_labels():
+    # review finding: with the colon inside the bold marks the label fell back to five words
+    jd = parse_jd("# Role\n## Requirements\n- **SQL:** you can write queries with joins\n- __Python:__ scripts\n")
+    assert _summary(jd) == [("SQL", M), ("Python", M)]
+    assert [r.text for r in jd.requirements] == ["**SQL:** you can write queries with joins", "__Python:__ scripts"]
+    assert jd.requirements[0].keywords[0] == "sql"
+    # a bold sub-label with its items on the same line splits into one requirement per item
+    split = parse_jd("# Role\n## Requirements\n- **Must have:** Python, Django\n- **Nice to have:** Docker\n")
+    assert _summary(split) == [("Python", M), ("Django", M), ("Docker", N)]
+
+
+def test_wrapped_lines_that_start_with_a_capital():
+    # review finding: a short capitalised wrapped line followed by a bullet was taken for a heading
+    jd = parse_jd("# Role\n## Requirements\n- Experience building backend services with Node.js and\nExpress\n"
+                  "- Comfortable with relational databases such as\nPostgreSQL or MySQL\n- Git\n")
+    assert [r.text for r in jd.requirements] == [
+        "Experience building backend services with Node.js and Express",
+        "Comfortable with relational databases such as PostgreSQL or MySQL", "Git"]
+    # headings and labels right under a bullet without closing punctuation still end or split the list
+    assert _summary(parse_jd("## Requirements\n- Python\n- SQL\nNice to have\n- Docker\n")) == [
+        ("Python", M), ("SQL", M), ("Docker", N)]
+    assert _summary(parse_jd("## Requirements\n- Python\n- SQL\nResponsibilities\n- Fix bugs\n")) == [
+        ("Python", M), ("SQL", M)]
+    assert _summary(parse_jd("## Requirements\n- Python\n- SQL\nRESPONSIBILITIES\n- Fix bugs\n")) == [
+        ("Python", M), ("SQL", M)]
+
+
+def test_sub_label_with_items_right_under_a_bullet():
+    # review finding: "Preferred: AWS, GCP" was joined to the bullet above it
+    jd = parse_jd("# Role\n## Requirements\n- Python\n- SQL\nPreferred: AWS, GCP\n")
+    assert _summary(jd) == [("Python", M), ("SQL", M), ("AWS", N), ("GCP", N)]
+    assert _summary(parse_jd("# Role\n## Requirements\n- Python\n- SQL\n- Preferred: AWS\n")) == [
+        ("Python", M), ("SQL", M), ("AWS", N)]
+    # a requirement whose label merely contains a kind word is not a sub-label
+    assert _summary(parse_jd("## Requirements\n- Experience required: 2 years of Java\n- Git\n")) == [
+        ("Experience required", M), ("Git", M)]
+
+
+def test_underlined_headings_and_skill_names_outside_a_section():
+    # review finding: "Requirements" over "-----" was not a heading, and "- SQL" was not a requirement
+    jd = parse_jd("Backend Intern\n==============\n\nRequirements\n------------\n- Python\n- SQL\n\n"
+                  "Nice to have\n------------\n- Docker\n")
+    assert jd.title == "Backend Intern"
+    assert _summary(jd) == [("Python", M), ("SQL", M), ("Docker", N)]
+    fallback = parse_jd("# Intern\n## About the team\n- You will build dashboards.\n- SQL\n- Python\n- Free snacks.\n")
+    assert [r.text for r in fallback.requirements] == ["SQL", "Python"]
+
+
 def test_fallback_to_requirement_like_bullets():
     text = ("# Intern\n"
             "## About the role\n"
@@ -239,6 +287,10 @@ def test_requirement_labels():
     assert requirement_label("Experience with an HTTP API, as its author or as its user.") == \
         "Experience with an HTTP API"
     assert requirement_label("Git") == "Git"
+    assert requirement_label("**SQL:** you can write queries") == "SQL"
+    assert requirement_label("__Python:__ scripts") == "Python"
+    assert requirement_label("`Go`: services") == "Go"
+    assert requirement_label("**Python** and Django experience for APIs") == "Python and Django experience for"
 
 
 def test_deterministic():
