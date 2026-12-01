@@ -97,7 +97,8 @@ def build_report(prep: Prep, state: InterviewState) -> Dict[str, Any]:
     _assign(prep, turns)
 
     notes: List[Tuple[str, str]] = []   # (what was downgraded, plain sentence part) for the summary
-    proof_repos = {q.repo for q in (prep.bank or []) if q.kind in PROOF_KINDS and q.repo}
+    proof_repos = {q.repo for q in (prep.bank or []) if q.kind in PROOF_KINDS and q.repo and (
+        q.kind == "team_part" or any(f.history_only or f.kind == "history" for f in q.facts))}
     projects = [_Project(index, p, [t for t in turns if t.project == index], check,
                          history_available=p.repo is not None and p.repo.name in proof_repos)
                 for index, p in enumerate(prep.projects)]
@@ -159,6 +160,10 @@ class _Turn(object):
         self.backed = _backed_facts(j, facts, check) if usable else []
         self.positive = usable and self.outcome == "strong" and bool(self.backed)
         self.history_strong = self.positive and kind in OWNERSHIP_HISTORY_KINDS
+        matched_ids = {fid for fid, _quote in (j.matched or [])}
+        # Matched something only the history shows (what a commit fixed or replaced, removed code).
+        self.history_fact = any(f.history_only or f.kind == "history" for fid, f in facts.items()
+                                if fid in matched_ids)
         self.failed_ownership = kind in OWNERSHIP_TYPE_KINDS and not self.contradicted and (
             self.outcome in ("weak", "empty") or self.blank or bool(j.dont_know))
         self.terms = _turn_terms(j, facts)
@@ -417,7 +422,8 @@ class _Project(object):
         self.positives = [t for t in self.turns if t.positive]
         self.history_strong = [t for t in self.positives if t.history_strong]
         self.history_available = history_available
-        self.history_proof = [t for t in self.positives if t.kind in PROOF_KINDS]
+        self.history_proof = [t for t in self.positives if t.kind in PROOF_KINDS
+                              and (t.kind == "team_part" or t.history_fact)]
         self.failed = [t for t in self.turns if t.failed_ownership]
         self.contradicted = [t for t in self.turns if t.contradicted]
         self.admitted = [t for t in self.turns if t.admitted]

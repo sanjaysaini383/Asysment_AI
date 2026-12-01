@@ -583,6 +583,8 @@ class _RepoView(object):
             self.by_path.setdefault(sym.path, []).append(sym)
             self.by_name.setdefault(sym.name, []).append(sym)
         self.non_test_names = {s.name for s in repo.symbols if not s.is_test}
+        # Terms anyone can see in the final code and README: they cannot prove knowledge of the history.
+        self.visible_terms: Set[str] = set(repo.vocabulary or [])
         self.callers: Dict[str, int] = {}
         self.test_callers: Dict[str, int] = {}
         for sym in repo.symbols:
@@ -1221,7 +1223,7 @@ class _Bank(object):
         date = _nice_date(c.date)
         commit_item = view.commit_ev(c.sha)
         facts: List[Optional[Fact]] = []
-        symptom = _subject_terms(c, ctx.name_terms)
+        symptom = _subject_terms(c, set(ctx.name_terms) | view.visible_terms)
         groups = _term_groups(symptom, skip)
         if groups:
             facts.append(self.fact(qid, "symptom", "The problem the commit fixed: %s" % one_line(c.subject, 120),
@@ -1383,7 +1385,7 @@ class _Bank(object):
             for const in self.added_constants(view, diff)[:1]:
                 facts.append(self.constant_fact(view, qid, const, "Which named value did that change introduce, and "
                                                                   "why that value?"))
-            groups = _term_groups(_subject_terms(c, ctx.name_terms), skip)
+            groups = _term_groups(_subject_terms(c, set(ctx.name_terms) | view.visible_terms), skip)
             if groups:
                 facts.append(self.fact(qid, "subject", "The commit message: %s" % one_line(c.subject, 120), groups,
                                        "history", [commit_item],
