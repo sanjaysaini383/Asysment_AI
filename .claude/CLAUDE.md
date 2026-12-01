@@ -10,7 +10,7 @@ Breaking any of these can disqualify the entry or zero a scoring area.
 
 1. **Never create, draft, outline, edit, rewrite or suggest wording for `RESEARCH.md` or `SOLUTION.md`.** The challenge forbids AI involvement in those two files. The user writes them alone. If asked, decline and cite this rule. Factual material the user may read (test results, latency numbers, the heuristics table) goes in `doc/`.
 2. **Local models only.** No hosted model APIs (OpenAI, Anthropic, Gemini, HF Inference or similar) anywhere at runtime. No network after the notebook setup cells or at Docker run time. Only the optional bonus feature may use the internet, from a separate entry point.
-3. **Do not commit or push.** At the end of each unit of work, give the user a ready-to-paste commit message. The user commits.
+3. **Only the main session commits and pushes, and only when the user has allowed it in that session.** Use short one-line commit messages. Subagents and workflow agents never run `git commit` or `git push`. Without permission, give the user a ready-to-paste message instead.
 4. **AI-assisted documentation goes in `doc/`** (a challenge rule). The repo root holds code, the notebook, the Dockerfile and the user's own files.
 5. **Do not edit `starter-kit/`.** It is the organizers' kit, git-ignored and read-only. They evaluate with their own copy.
 6. **Never special-case the six sample candidates.** The final evaluation uses different candidates and repositories in the same format. No sample names, repo names, file names or content in code, prompts or thresholds.
@@ -86,10 +86,4 @@ Read only what the task needs.
 2. Implement it, with unit tests.
 3. Run `pytest -q` and `bash tools/run_all.sh`. The item is done when there are zero validation problems, zero time-limit violations and the repro runs are identical.
 4. Tick the item in doc/PLAN.md and list anything the user must decide.
-5. End with a short summary and a commit message in this form:
-
-   ```
-   <imperative summary, 72 characters or fewer>
-
-   - what changed and why
-   ```
+5. End with a short summary. If the user has allowed commits in this session, commit with a short one-line message (imperative, 72 characters or fewer) and push; otherwise give the user that message.
