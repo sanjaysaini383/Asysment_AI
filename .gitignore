@@ -1,0 +1,31 @@
+# Organizers' starter kit: kept locally as a read-only reference, not committed.
+# The organizers evaluate with their own copy of the harness.
+starter-kit/
+*.zip
+
+# Harness run outputs
+runs/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
+
+# Models, weights and build caches (pinned and downloaded at setup, never committed)
+models/
+*.gguf
+*.safetensors
+.cache/
+.build/
+
+# OS and editor
+.DS_Store
+Thumbs.db
+.vscode/
+
+# Local settings and secrets
+.claude/settings.local.json
+.env
