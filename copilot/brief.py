@@ -132,7 +132,11 @@ def summary(prep: Prep) -> str:
         return "The resume lists no projects that could be matched to code; the interview can only cover the job."
     parts = ["%d project%s on the resume." % (n, "" if n == 1 else "s")]
     top = prep.projects[0]
-    parts.append("Most relevant to the job: %s." % top.project.name)
+    if prep.jd.vague:
+        parts.append(prep.jd.vague_reason or "The job description is vague, so job fit cannot be judged.")
+        parts.append("Projects keep their resume order; authorship and skill levels are judged as usual.")
+    else:
+        parts.append("Most relevant to the job: %s." % top.project.name)
     verified = sum(1 for p in prep.projects for c in p.claims if c.status == "verified")
     contradicted = [(p, c) for p in prep.projects for c in p.claims if c.status == "contradicted"]
     total = sum(len(p.claims) for p in prep.projects)
