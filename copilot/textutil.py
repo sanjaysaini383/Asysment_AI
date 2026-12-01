@@ -14,7 +14,8 @@ from typing import Iterable, List, Optional, Sequence, Set
 
 _SPACE_RUN = re.compile(r"[ \t\r\n]+")
 _WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_']*|\d+(?:\.\d+)?")
-_CAMEL = re.compile(r"[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+|[A-Z]+|\d+")
+# A plural acronym ("APIs", "URLs") stays one piece; otherwise camelCase and digit runs split.
+_CAMEL = re.compile(r"[A-Z]{2,}s(?![a-z])|[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+|[A-Z]+|\d+")
 _CHUNK_SPLIT = re.compile(r"[^A-Za-z0-9]+")
 _SENTENCE = re.compile(r"[^.!?;\n]+[.!?;]*")
 

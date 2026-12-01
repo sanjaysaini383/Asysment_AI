@@ -14,6 +14,11 @@ def test_split_identifier_styles():
     assert textutil.split_identifier("page-table") == ["page", "table"]
 
 
+def test_plural_acronyms_stay_one_word():
+    assert textutil.split_identifier("APIs") == ["apis"]
+    assert "api" in textutil.terms("Built REST APIs and parsed URLs")
+
+
 def test_terms_agree_across_inflections_and_styles():
     a = textutil.term_set("parsed the queries with parseQuery")
     b = textutil.term_set("parsing query parse")

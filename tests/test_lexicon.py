@@ -14,6 +14,11 @@ def test_tech_mentions_basic_and_punctuation():
         assert expected in found
 
 
+def test_sql_is_its_own_category_so_it_never_conflicts_with_sqlite():
+    found = lexicon.tech_mentions("Wrote SQL queries against SQLite")
+    assert ("query_language", "sql") in found and ("database", "sqlite") in found
+
+
 def test_tech_mentions_ignores_plain_english_words():
     found = names("I wanted to express the order lifecycle; the UI reacts to clicks in spring 2026.")
     assert "express" not in found and "react" not in found and "spring" not in found

@@ -68,6 +68,29 @@ TECH: Dict[str, Dict[str, List[str]]] = {
         "rabbitmq": ["rabbitmq", "amqp"],
         "celery": ["celery"],
     },
+    # One-member categories never conflict with each other: "SQL" next to SQLite is not a contradiction.
+    "query_language": {
+        "sql": ["sql"],
+    },
+    "ml_framework": {
+        "pytorch": ["pytorch", "torch"],
+        "tensorflow": ["tensorflow", "keras"],
+        "scikit-learn": ["scikit-learn", "sklearn"],
+    },
+    "api_style": {
+        "graphql": ["graphql"],
+        "grpc": ["grpc", "protobuf"],
+    },
+    "realtime": {
+        "websockets": ["websocket", "websockets", "socket.io"],
+    },
+    "web_server": {
+        "nginx": ["nginx"],
+    },
+    "media": {
+        "opencv": ["opencv", "cv2"],
+        "ffmpeg": ["ffmpeg"],
+    },
     "language": {
         "python": ["python"],
         "javascript": ["javascript", "node.js", "nodejs"],
