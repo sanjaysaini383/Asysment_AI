@@ -218,17 +218,17 @@ Each phase ends with `pytest -q` and `tools/run_all.sh` passing, the status tick
 
 **Claude:**
 
-- [ ] Phase 0: WSL memory cap proposed to the user; venv with pinned dev tools; `harness candidates` passes; example run; `tools/run_all.sh`
-- [ ] Phase 1: skeleton `copilot/system.py` and `copilot/stdio_main.py`
-- [ ] Phase 2: ingest (resume, repo, build, JD), claims, project ranking, brief, plan
-- [ ] Phase 3: signals, `copilot/heuristics.py`, sanitizer
-- [ ] Phase 4: question bank and selection policy, AI-only stop rule
-- [ ] Phase 5: judge, feedback, notes
-- [ ] Phase 6: report, ranking features, `rank` — **MVP, submittable**
-- [ ] Phase 7: synthetic candidates, personas, calibration, `doc/TESTING.md`
-- [ ] Phase 8: local LLM backend and model choice
-- [ ] Phase 9: Kaggle notebook, pins, `doc/LATENCY.md` (Dockerfile optional)
-- [ ] Phase 10: bonus (optional)
+- [x] Phase 0: venv with pinned dev tools; `harness candidates` passes; example run; `tools/run_all.sh` (WSL already caps itself at about half the RAM, so no extra cap was needed)
+- [x] Phase 1: `copilot/system.py` and `copilot/stdio_main.py` (both modes pass the harness)
+- [x] Phase 2: ingest (resume, repo, build, JD), claims, project ranking, brief, plan
+- [x] Phase 3: signals, `copilot/heuristics.py`, sanitizer
+- [x] Phase 4: question bank and selection policy, AI-only stop rule
+- [x] Phase 5: judge, feedback, notes
+- [x] Phase 6: report, ranking features, `rank` — **MVP, submittable**
+- [ ] Phase 7: synthetic candidates (done), personas (`tools/simulate.py`, done), calibration and `doc/TESTING.md` (in progress); parser review findings (being fixed)
+- [x] Phase 8: decision: no model. The `null` backend (rules and templates) is deterministic, uses about 30 MB of RAM and no GPU, and answers in milliseconds, which the efficiency score rewards. A small local model for paraphrase matching stays an option if testing shows the judge misses genuine answers.
+- [ ] Phase 9: notebook (`notebook/asysment_copilot.ipynb`, done), Dockerfile (done), run guide (`doc/RUNNING.md`, done), `doc/LATENCY.md` (pending)
+- [ ] Phase 10: bonus (optional, not started)
 
 **User only:**
 
