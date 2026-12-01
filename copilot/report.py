@@ -56,6 +56,8 @@ AUTHOR, NOT_AUTHOR, INCONCLUSIVE = "Author", "Not Author", "Inconclusive"
 
 HISTORY_KINDS = ("history_fix", "history_change", "history_order")
 OWNERSHIP_HISTORY_KINDS = HISTORY_KINDS + ("team_part",)
+# Questions whose strong answer shows authorship (code understanding alone does not).
+PROOF_KINDS = ("history_fix", "history_change", "team_part")
 OWNERSHIP_TYPE_KINDS = OWNERSHIP_HISTORY_KINDS + ("claim_probe", "contradiction_probe")
 
 _CODE_TYPES = ("code", "commit")
@@ -93,7 +95,9 @@ def build_report(prep: Prep, state: InterviewState) -> Dict[str, Any]:
     _assign(prep, turns)
 
     notes: List[Tuple[str, str]] = []   # (what was downgraded, plain sentence part) for the summary
-    projects = [_Project(index, p, [t for t in turns if t.project == index], check)
+    proof_repos = {q.repo for q in (prep.bank or []) if q.kind in PROOF_KINDS and q.repo}
+    projects = [_Project(index, p, [t for t in turns if t.project == index], check,
+                         history_available=p.repo is not None and p.repo.name in proof_repos)
                 for index, p in enumerate(prep.projects)]
     for pv in projects:
         pv.settle(answered, notes)
@@ -401,7 +405,8 @@ def _by_turn(turns: Iterable[_Turn]) -> List[_Turn]:
 class _Project(object):
     """The verdict of one resume project."""
 
-    def __init__(self, index: int, p: ProjectPrep, turns: List[_Turn], check) -> None:
+    def __init__(self, index: int, p: ProjectPrep, turns: List[_Turn], check,
+                 history_available: bool = False) -> None:
         self.index = index
         self.p = p
         self.name = p.project.name
@@ -409,6 +414,8 @@ class _Project(object):
         self.turns = _by_turn(turns)
         self.positives = [t for t in self.turns if t.positive]
         self.history_strong = [t for t in self.positives if t.history_strong]
+        self.history_available = history_available
+        self.history_proof = [t for t in self.positives if t.kind in PROOF_KINDS]
         self.failed = [t for t in self.turns if t.failed_ownership]
         self.contradicted = [t for t in self.turns if t.contradicted]
         self.admitted = [t for t in self.turns if t.admitted]
@@ -433,7 +440,8 @@ class _Project(object):
         enough = len(self.positives) >= hz.value("author_min_positive")
         clean_history = len(self.failed) < hz.value("report_failed_ownership_min")
         settled = not self.static_labels or len(self.history_strong) >= hz.value("report_author_history_min")
-        if enough and not self.contradicted and not self.admitted and clean_history and settled:
+        proven = not self.history_available or len(self.history_proof) >= hz.value("author_history_proof")
+        if enough and not self.contradicted and not self.admitted and clean_history and settled and proven:
             return AUTHOR, "author"
         if not self.positives and len(self.kinds) >= hz.value("not_author_min_negative"):
             return NOT_AUTHOR, "not_author"
@@ -445,6 +453,8 @@ class _Project(object):
             return INCONCLUSIVE, "mixed"
         if not enough:
             return INCONCLUSIVE, "few_positives"
+        if not proven:
+            return INCONCLUSIVE, "history_untested"
         return INCONCLUSIVE, "static_unanswered"
 
     def settle(self, answered: bool, notes: List[Tuple[str, str]]) -> None:
@@ -871,10 +881,11 @@ def _verdict_sentence(overall: _Overall) -> Tuple[str, Optional[str]]:
         return text + ".", None
     if overall.verdict == NOT_AUTHOR and overall.not_authors:
         pv = overall.not_authors[0]
-        text = "Verdict Not Author: no answer about %s showed project-specific knowledge, and %s" % (
-            pv.name, _join(_negative_reasons(pv)))
+        reasons = _negative_reasons(pv)
+        text = "Verdict Not Author: no answer about %s showed project-specific knowledge, and %d independent " \
+               "negative signals agree: %s" % (pv.name, len(reasons), "; ".join(reasons))
         if len(overall.not_authors) > 1:
-            text += " (also %s)" % _join([o.name for o in overall.not_authors[1:]])
+            text += " (also Not Author: %s)" % _join([o.name for o in overall.not_authors[1:]])
         return text + ".", None
     mentioned = None
     if overall.downgraded:
@@ -923,11 +934,15 @@ def _inconclusive_reason(overall: _Overall) -> str:
         return "%d answer%s about %s matched the code, but %d ownership or history question%s got weak or empty " \
                "answers" % (n, _s(n), lead.name, failed, _s(failed))
     if lead.reason == "few_positives":
-        text = "only %d answer%s about %s matched facts in the code, and Author needs %d" % (
-            n, _s(n), lead.name, hz.value("author_min_positive"))
+        count = "no answer" if n == 0 else "only %d answer%s" % (n, _s(n))
+        text = "%s about %s matched facts in the code, and Author needs %d" % (
+            count, lead.name, hz.value("author_min_positive"))
         if lead.kinds and not lead.positives:
             text += "; the negative signals (%s) are not enough for Not Author" % ", ".join(lead.kinds)
         return text
+    if lead.reason == "history_untested":
+        return "%d answer%s about %s matched the code, but no answer showed what only the history knows (what a " \
+               "commit fixed or replaced), so authorship is not settled" % (n, _s(n), lead.name)
     if lead.reason == "static_unanswered":
         return "%s has a flagged signal (%s) that no strong history or team answer settled" % (
             lead.name, "; ".join(lead.static_labels))
@@ -935,7 +950,16 @@ def _inconclusive_reason(overall: _Overall) -> str:
 
 
 def _levels_sentence(skills: Dict[str, _Level], fits: List[_Fit], prep: Prep) -> str:
-    parts = ["%s %s" % (_AREA_WORDS[area], _level_phrase(skills[area])) for area in SKILL_AREAS]
+    """'Levels: ownership 3, understanding and design reasoning null (not covered); job fit: ...'."""
+    groups: List[Tuple[str, List[str]]] = []
+    for area in SKILL_AREAS:
+        phrase = _level_phrase(skills[area])
+        same = [g for g in groups if g[0] == phrase and phrase.startswith("null")]
+        if same:
+            same[0][1].append(_AREA_WORDS[area])
+        else:
+            groups.append((phrase, [_AREA_WORDS[area]]))
+    parts = ["%s %s" % (_join(names), phrase) for phrase, names in groups]
     return "Levels: %s; job fit: %s." % (", ".join(parts), _job_fit_phrase(fits, prep))
 
 
@@ -1012,7 +1036,7 @@ def _closing_sentence(overall: _Overall, projects: List[_Project], skills: Dict[
         if lead.downgraded or overall.downgraded:
             return "Next, ask questions the candidate can answer with specifics from the code, so that the " \
                    "answers can be cited against it."
-        if lead.reason == "few_positives":
+        if lead.reason in ("few_positives", "history_untested"):
             return "Next, ask about the commit history of %s (why a commit changed something), which only its " \
                    "author can answer well." % lead.name
         if lead.reason == "static_unanswered":
