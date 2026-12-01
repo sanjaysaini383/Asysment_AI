@@ -40,7 +40,7 @@ from .heuristics import record, value
 from .ingest.repo import find_sites, read_lines, read_text
 from .lexicon import AMBIGUOUS, TECH, tech_mentions
 from .model import BuildFacts, ClaimCheck, Commit, Evidence, RepoFacts, RepoSignals, ResumeProject, Symbol
-from .signals import COVERAGE, TEST_COUNT, has_sole_claim, perf_spans
+from .signals import COVERAGE, TEST_COUNT, author_groups, has_sole_claim, perf_spans
 from .textutil import GENERIC_TERMS, fuzzy_member, one_line, split_identifier, stem, terms, unique
 
 MAX_TOPICS = 12
@@ -192,12 +192,12 @@ def _check(bullet: str, repo: Optional[RepoFacts], build: Optional[BuildFacts], 
                       _performance):
         results.extend(sub_check(bullet, repo, build, signals, checker, consumed))
     feature_topics = [t for t in topics if t not in consumed and not _numeric(t)]
-    results.extend(_features(feature_topics, repo, checker))
+    results.extend(_features(feature_topics, repo, checker, bullet))
 
     for r in results:
         r.evidence = checker.clean(r.evidence) if checker is not None else []
         if r.outcome in ("support", "contradict") and not ev.has_repository(r.evidence):
-            r.outcome = "none"
+            r.outcome, r.reason = "none", ""   # nothing citable: it says nothing either way
     status, items, explanation = _combine(results)
     return ClaimCheck(claim=bullet, status=status, evidence=items + resume_items, explanation=explanation,
                       topics=topics)
@@ -209,10 +209,11 @@ def _combine(results: List[_Result]) -> Tuple[str, List[Evidence], str]:
     blocked = [r for r in results if r.outcome == "none" and r.kind in _MEASURED]
     nothing = [r for r in results if r.outcome == "none" and r.reason]
     if contra:
-        items = _merge([r.evidence for r in contra] + [r.evidence for r in support])
+        present = [r for r in support if r.kind == "technology"]   # what the bullet names that does exist
+        items = _merge([r.evidence for r in contra] + [r.evidence for r in present])
         text = "; ".join(r.reason for r in contra)
-        if support:
-            text += ", while %s" % "; ".join(r.reason for r in support[:2])
+        if present:
+            text += ", while %s" % "; ".join(r.reason for r in present[:2])
         return "contradicted", items, _sentence(text)
     if support and not blocked:
         return "verified", _merge([r.evidence for r in support]), _sentence("; ".join(r.reason for r in support[:3]))
@@ -301,10 +302,15 @@ def _test_count(bullet, repo, build, signals, checker, consumed) -> List[_Result
     if ratio >= value("test_count_verified"):
         _log(signals, "test_count_verified", ratio, "test count verified", repo, bullet)
         return [_Result("test_count", "support", items, "%s %d tests for the %d claimed" % (where, measured, claimed))]
-    if ratio < value("test_count_contradicted"):
+    if ratio < value("test_count_contradicted") and source == "build":
         _log(signals, "test_count_contradicted", ratio, "test count contradicted", repo, bullet)
         return [_Result("test_count", "contradict", items,
                         "%s only %d tests, far below the %d claimed" % (where, measured, claimed))]
+    if source == "code":
+        # test functions found in code are a lower bound (table-driven and parametrized tests run many cases)
+        _log(signals, "test_count_contradicted", ratio, "no run output to compare; not contradicted", repo, bullet)
+        return [_Result("test_count", "none", items, "the code holds %d test functions and no test run reports a "
+                        "count to compare with the %d claimed" % (measured, claimed))]
     _log(signals, "test_count_verified", ratio, "test count neither verified nor contradicted", repo, bullet)
     return [_Result("test_count", "none", items, "%s %d tests, fewer than the %d claimed" % (where, measured, claimed))]
 
@@ -565,12 +571,15 @@ def _one_technology(category: str, name: str, repo: RepoFacts, checker) -> _Resu
     label = _display(category, name)
     site = tech_site(repo, category, name, checker)
     if site is not None:
-        return _Result("technology", "support", [site[0]], "%s is used (%s)" % (label, site[1]))
+        return _Result("technology", "support", [site[0]], "the code uses %s (%s)" % (label, site[1]))
     todo = _todo_mention(repo, category, name, checker)
     if todo is not None:
         item, span = todo
-        return _Result("technology", "contradict", [item],
-                       "%s appears only as unfinished work in %s and is not used in the code" % (label, _where(item)))
+        return _Result("technology", "contradict", [item], "the repository lists %s only as unfinished work in %s "
+                       "and does not use it" % (label, _where(item)))
+    if _named_outside_docs(repo, category, name):
+        # the name appears somewhere (a driver under another name, a connection URL, a comment): no proof of absence
+        return _Result("technology", "none", [], "the repository names %s but no use of it was found" % label)
     for kind, group in _ALTERNATIVES:
         if kind != category or name not in group:
             continue
@@ -583,8 +592,22 @@ def _one_technology(category: str, name: str, repo: RepoFacts, checker) -> _Resu
     if manifest is not None:
         path, item = manifest
         return _Result("technology", "contradict", [item],
-                       "%s lists no %s package and the code does not use it" % (path, label))
-    return _Result("technology", "none", [], "%s was not found in the code" % label)
+                       "the manifest %s lists no %s package and the code does not use it" % (path, label))
+    return _Result("technology", "none", [], "no use of %s was found in the code" % label)
+
+
+def _named_outside_docs(repo: RepoFacts, category: str, name: str) -> bool:
+    """True when a spelling of the technology occurs in any file that is not documentation."""
+    forms = [f.lower() for f in TECH.get(category, {}).get(name, []) if len(f) >= 3]
+    if not forms:
+        return False
+    for f in repo.files or []:
+        if f.binary or f.kind == "doc":
+            continue
+        text = read_text(repo, f.path)
+        if text and any(form in text.lower() for form in forms):
+            return True
+    return False
 
 
 def _todo_mention(repo: RepoFacts, category: str, name: str, checker):
@@ -637,11 +660,24 @@ def _manifest_without(repo: RepoFacts, category: str, name: str, checker) -> Opt
         return None
     if name == "sqlite" and eco == "python":
         return None  # sqlite3 ships with Python
-    for path in _ecosystem_manifests(repo):
+    manifests = _ecosystem_manifests(repo)
+    listed = [d for d in repo.dependencies or [] if d.source == "manifest" and not _dev_dependency(repo, d)
+              and any(path in manifests for path, _line in d.sites)]
+    if any(not _known_package(d.name) for d in listed):
+        return None  # a package we do not know could be the driver under another name
+    for path in manifests:
         item = dependency_block(repo, path, checker)
         if item:
             return path, item
     return None
+
+
+_ALL_FORMS = frozenset(form for category in TECH.values() for forms in category.values() for form in forms)
+
+
+def _known_package(name: str) -> bool:
+    """True when a dependency is one of the technologies the lexicon knows (so its role is known)."""
+    return bool(dep_keys(name) & _ALL_FORMS)
 
 
 def dependency_block(repo: RepoFacts, path: str, checker) -> Optional[Evidence]:
@@ -766,7 +802,7 @@ def _no_library(bullet, repo, build, signals, checker, consumed) -> List[_Result
     reason = "no third-party package is imported or listed"
     for path in _ecosystem_manifests(repo):
         items.append(dependency_block(repo, path, checker))
-        reason = "%s lists no third-party package and the code imports none" % path
+        reason = "the manifest %s lists no third-party package and the code imports none" % path
         break
     if not items:
         files: List[str] = []
@@ -784,7 +820,7 @@ def _no_library(bullet, repo, build, signals, checker, consumed) -> List[_Result
 
 def _dev_dependency(repo: RepoFacts, dep) -> bool:
     low = dep.name.lower()
-    if low in _DEV_TOOLS or low.startswith(_DEV_PREFIXES):
+    if low in _DEV_TOOLS or low.split("/")[0] in _DEV_TOOLS or low.startswith(_DEV_PREFIXES):
         return True
     for path, line in dep.sites:
         base = path.rsplit("/", 1)[-1].lower()
@@ -826,7 +862,10 @@ def _toml_dev_line(lines: List[str], line: int) -> bool:
 def _bug_fix(bullet, repo, build, signals, checker, consumed) -> List[_Result]:
     if not (_FIX_CLAIM.search(bullet) and _BUG_WORD.search(bullet)):
         return []
-    claim = [t for t in claim_topics(bullet, limit=60) if not _numeric(t)]
+    # the sentences that describe the fix (a bullet may also talk about tests or features)
+    parts = re.split(r"(?<=[.!?;])\s+", bullet)   # "Node.js" stays whole
+    described = " ".join(s for s in parts if _FIX_CLAIM.search(s)) or bullet
+    claim = [t for t in claim_topics(described, limit=60) if not _numeric(t)]
     ranked = []
     for index, c in enumerate(repo.commits or []):
         message = "%s\n%s" % (c.subject or "", c.body or "")
@@ -844,8 +883,9 @@ def _bug_fix(bullet, repo, build, signals, checker, consumed) -> List[_Result]:
     items: List[Optional[Evidence]] = [ev.commit(repo.name, top[2].sha)]
     commits = [top[2]]
     covered = set(top[3])
+    two_bugs = len({stem(m.group(0).lower()) for m in _BUG_WORD.finditer(described)}) >= 2
     for count, _i, c, shared in ranked[1:]:
-        if count >= 2 and set(shared) - covered:   # a second bug of the same bullet
+        if two_bugs and count >= 2 and set(shared) - covered:   # the second bug the sentence names
             items.append(ev.commit(repo.name, c.sha))
             commits.append(c)
             break
@@ -918,10 +958,11 @@ def _sole(bullet, repo, build, signals, checker, consumed) -> List[_Result]:
     if not has_sole_claim(bullet) or signals is None:
         return []
     if "team_overclaim" in signals.negatives:
-        items, groups = [], _author_commits(repo)
-        others = [g for g in groups if g[0] != signals.candidate_author]
-        for _name, commits in others[:3]:
-            biggest = sorted(commits, key=lambda c: (-c.insertions, c.timestamp, c.sha))[0]
+        items = []
+        others = sorted((g for g in author_groups(repo.commits or []) if g.name != signals.candidate_author),
+                        key=lambda g: (-g.lines, g.name, g.key))
+        for group in others[:3]:
+            biggest = sorted(group.commit_list, key=lambda c: (-c.insertions, c.timestamp, c.sha))[0]
             items.append(ev.commit(repo.name, biggest.sha))
         if signals.candidate_author is not None and signals.candidate_line_share is not None:
             reason = "the history has %d authors and the author matched to the resume wrote %d%% of the inserted " \
@@ -935,24 +976,6 @@ def _sole(bullet, repo, build, signals, checker, consumed) -> List[_Result]:
                                                                                             commits[-1].sha)],
                         "every commit is by the author matched to the resume link")]
     return []
-
-
-def _author_commits(repo: RepoFacts) -> List[Tuple[str, List[Commit]]]:
-    """(display name, commits) per author identity, most inserted lines first (same grouping as signals)."""
-    groups: Dict[str, List[Commit]] = {}
-    for c in repo.commits or []:
-        key = (c.author_email or "").strip().lower() or "name:" + (c.author_name or "").strip().lower()
-        groups.setdefault(key, []).append(c)
-    out = []
-    for key, commits in groups.items():
-        counts: Dict[str, int] = {}
-        for c in commits:
-            name = " ".join((c.author_name or "").split())
-            counts[name] = counts.get(name, 0) + 1
-        name = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[0][0] if counts else key
-        out.append((name, commits))
-    out.sort(key=lambda g: (-sum(max(0, c.insertions) for c in g[1]), g[0]))
-    return out
 
 
 # --------------------------------------------------------------------------- 8. benchmark numbers
@@ -997,6 +1020,30 @@ def _number_in(lines: Sequence[str], target: float, pct: bool) -> Optional[int]:
     return None
 
 
+def _places(places: Sequence[str]) -> str:
+    """'README.md line 100', 'README.md line 101' -> 'README.md lines 100 and 101' (order kept)."""
+    lines: Dict[str, List[str]] = {}
+    order: List[str] = []
+    for place in unique(places):
+        m = re.match(r"^(.*) line (\d+)$", place)
+        key, number = (m.group(1), m.group(2)) if m else (place, "")
+        if key not in lines:
+            lines[key] = []
+            order.append(key)
+        if number:
+            lines[key].append(number)
+    parts = []
+    for key in order:
+        numbers = lines[key]
+        if not numbers:
+            parts.append(key)
+        elif len(numbers) == 1:
+            parts.append("%s line %s" % (key, numbers[0]))
+        else:
+            parts.append("%s lines %s and %s" % (key, ", ".join(numbers[:-1]), numbers[-1]))
+    return " and ".join(parts)
+
+
 def _performance(bullet, repo, build, signals, checker, consumed) -> List[_Result]:
     spans = perf_spans(bullet)
     if not spans:
@@ -1014,8 +1061,9 @@ def _performance(bullet, repo, build, signals, checker, consumed) -> List[_Resul
     files = []
     if repo.readme:
         files.append(repo.readme)
+    # benchmark result files (documents and data), never benchmark code, where a default parameter could match
     files += [f.path for f in repo.files if re.search(r"bench|perf", f.path, re.IGNORECASE) and not f.binary
-              and f.path != repo.readme]
+              and f.kind in ("doc", "data", "other") and f.path != repo.readme]
     found: List[Evidence] = []
     places: List[str] = []
     missing: List[str] = []
@@ -1042,7 +1090,7 @@ def _performance(bullet, repo, build, signals, checker, consumed) -> List[_Resul
             places.append(hit[1])
     failed = build is not None and build.status == "failure"
     if not missing:
-        reason = "the numbers appear in %s" % ", ".join(unique(places))
+        reason = "the numbers appear in %s" % _places(places)
         if failed and not any(p == "the build output" for p in places):
             reason += ", but they cannot be re-measured because the build fails"
         return [_Result("performance", "support", found, reason)]
@@ -1057,7 +1105,17 @@ def _performance(bullet, repo, build, signals, checker, consumed) -> List[_Resul
 # ---------------------------------------------------------------------------------- 9. features
 
 
-def _features(topics: List[str], repo: RepoFacts, checker) -> List[_Result]:
+def _surface(text: str) -> Dict[str, str]:
+    """term -> the word as written in the text (first occurrence), to show terms in plain words."""
+    out: Dict[str, str] = {}
+    for word in re.findall(r"[A-Za-z][A-Za-z0-9]*", _TECH_WORD_RE.sub(lambda m: m.group(0).lower(), text or "")):
+        for piece in split_identifier(word):
+            for term in terms(piece):
+                out.setdefault(term, piece)
+    return out
+
+
+def _features(topics: List[str], repo: RepoFacts, checker, bullet: str = "") -> List[_Result]:
     if len(topics) < 2 or checker is None:
         return []
     found: List[str] = []
@@ -1069,7 +1127,8 @@ def _features(topics: List[str], repo: RepoFacts, checker) -> List[_Result]:
             single[term] = (hits[0][0], hits[0][1])
     share = len(found) / float(len(topics))
     if share < value("claim_term_coverage"):
-        missing = [t for t in topics if t not in found]
+        words = _surface(bullet)
+        missing = unique(words.get(t, t) for t in topics if t not in found)
         return [_Result("feature", "none", [], "only %d of the claim's %d key terms appear in the code (missing: %s)"
                         % (len(found), len(topics), ", ".join(missing[:4])))]
     sites: List[Tuple[str, int]] = []

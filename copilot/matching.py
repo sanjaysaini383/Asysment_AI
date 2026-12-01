@@ -110,7 +110,7 @@ def match_projects(resume: Resume, repos: Sequence[RepoFacts]) -> List[Tuple[Res
         if not segment:
             continue
         for ri, repo in enumerate(repos):
-            if ri not in used and segment == (repo.name or "").strip().lower().rstrip("/").replace(".git", ""):
+            if ri not in used and segment == _last_segment("x/" + (repo.name or "")):
                 claim(pi, ri)
                 break
     # 3. the project name and the repository name

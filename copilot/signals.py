@@ -56,9 +56,12 @@ _MAKE_VERB = re.compile(
 _SOLE_WINDOW = 5  # words between a scope word and a verb of making (part of the phrase pattern)
 _WORD_RE = re.compile(r"[A-Za-z]+")
 
-# "30 unit tests", "61 unittest tests", "27 unit and API tests", "26 tests on a home-made runner".
+# "30 unit tests", "61 unittest tests", "27 unit and API tests", "26 tests on a home-made runner", "40+ tests";
+# not "3 test files" or "2 test suites".
 TEST_COUNT = re.compile(
-    r"(?<![\w.%,/])(\d{1,5})\s+(?:(?!tests?\b)[A-Za-z][\w.+/-]*\s+){0,3}?(?:tests?|test\s+cases|specs)\b",
+    r"(?<![\w.%,/])(\d{1,5})\+?\s+(?:(?!tests?\b)[A-Za-z][\w.+/-]*\s+){0,3}?"
+    r"(?:test\s+cases|tests?(?!\s+(?:files?|suites?|scripts?|folders?|director(?:y|ies)|classes|modules?|runners?|"
+    r"harness(?:es)?|data|plans?|coverage|framework)\b)|specs)\b",
     re.IGNORECASE)
 # "95% test coverage", "100% unit test coverage", "coverage of 90%".
 COVERAGE = re.compile(
@@ -190,7 +193,7 @@ def compute_signals(project: Optional[ResumeProject], repo: RepoFacts, build: Op
         heuristics.append(record("generic_message_ratio", generic_ratio, "informational only", subject=name))
 
     # --- authors and the candidate's identity
-    authors = _authors(commits, total)
+    authors = author_groups(commits)
     handles = resume_handles(resume.text if resume is not None else "")
     candidate = _match_candidate(authors, handles)
     if commits:
@@ -311,7 +314,7 @@ def _generic_subject(subject: str) -> bool:
     return flat in _GENERIC_SUBJECTS or bool(_GENERIC_FILE_SUBJECT.match(flat))
 
 
-class _Author(object):
+class AuthorGroup(object):
     """One git identity (grouped by lower-cased e-mail, else by name)."""
 
     def __init__(self, key: str, email: str, order: int):
@@ -338,15 +341,17 @@ class _Author(object):
         return sorted(self.names)
 
 
-def _authors(commits: Sequence[Commit], total: int) -> List[_Author]:
-    groups: Dict[str, _Author] = {}
+def author_groups(commits: Sequence[Commit]) -> List[AuthorGroup]:
+    """Authors of the history: (display name, commits, inserted lines, share), most commits first, then name."""
+    total = sum(max(0, c.insertions) for c in commits)
+    groups: Dict[str, AuthorGroup] = {}
     for index, c in enumerate(commits):
         email = (c.author_email or "").strip()
         author_name = normalize_space(c.author_name or "")
         key = email.lower() if email else "name:" + author_name.lower()
         group = groups.get(key)
         if group is None:
-            group = groups[key] = _Author(key, email, index)
+            group = groups[key] = AuthorGroup(key, email, index)
         entry = group.names.setdefault(author_name, [0, index])
         entry[0] += 1
         group.commit_list.append(c)
@@ -374,7 +379,7 @@ def _squash(text: str) -> str:
     return re.sub(r"[\s._-]+", "", (text or "").lower())
 
 
-def _match_candidate(authors: Sequence[_Author], handles: Sequence[str]) -> Optional[_Author]:
+def _match_candidate(authors: Sequence[AuthorGroup], handles: Sequence[str]) -> Optional[AuthorGroup]:
     """The author whose e-mail local part (or the part after '+') or squashed name equals a handle."""
     if not handles:
         return None
@@ -494,7 +499,7 @@ def _pct(share: float) -> str:
     return "%d%%" % int(round(pct))
 
 
-def _author_label(a: _Author) -> str:
+def _author_label(a: AuthorGroup) -> str:
     label = one_line(a.name, 40)
     return label if _quote_ok(label) else "an author"
 
@@ -502,7 +507,8 @@ def _author_label(a: _Author) -> str:
 def _findings(project, repo: RepoFacts, build: Optional[BuildFacts], checker, commits: List[Commit],
               position: Dict[int, int], first: Optional[Commit], last: Optional[Commit], span_days: int,
               active_days: int, total: int, largest: Optional[Commit], largest_share: float, bulk: bool,
-              authors: List[_Author], candidate: Optional[_Author], timeline: str, detail: str) -> List[Finding]:
+              authors: List[AuthorGroup], candidate: Optional[AuthorGroup], timeline: str,
+              detail: str) -> List[Finding]:
     name = repo.name
     out: List[Finding] = []
 
