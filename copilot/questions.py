@@ -46,6 +46,17 @@ _STRICT = False
 
 _OWNERSHIP_KINDS = ("contradiction_probe", "team_part", "history_fix", "history_change", "history_order")
 _HISTORY_KINDS = ("history_fix", "history_change", "history_order")
+_WHY_KINDS = ("constant_why", "dependency_why", "structure_why", "adapt")
+
+# Removed names that read like code: used as a call, assignment, index, member, or declared.
+_USED_NAME = re.compile(r"(?<![\w$])([A-Za-z_][\w$]*)\s*[(=\[.:]")
+_MEMBER_NAME = re.compile(r"[.>]([A-Za-z_]\w*)\b")
+_DECLARED_NAME = re.compile(r"\b(def|function|class|const|let|var|func|struct|enum|interface|define|static|void|int|"
+                            r"bool|auto|val|fn|type)\s+([A-Za-z_]\w*)\b")
+_TEST_NAME_START = re.compile(r"^_*test", re.IGNORECASE)
+_TEST_NAME_PART = re.compile(r"(_test|Tests?)(_|$|[A-Z])")
+_CAMEL_STEP = re.compile(r"[a-z][A-Z]")
+_MAX_REMOVED_NAMES = 400   # bound per commit; names are sorted, so the cut is deterministic
 
 
 def _stems(words: str) -> frozenset:
@@ -856,17 +867,17 @@ class _RepoView(object):
     def removed_identifiers(self, diff: CommitDiff) -> List[str]:
         """Identifiers of the diff that are gone from main and look like code names (not prose)."""
         removed_text = "\n".join(t for rows in diff.removed.values() for _n, t in rows)
+        # One pass over the removed text (not one regex per name: a large rewrite has thousands of names).
+        used_names = set(_USED_NAME.findall(removed_text)) | set(_MEMBER_NAME.findall(removed_text)) | \
+            {m.group(2) for m in _DECLARED_NAME.finditer(removed_text)}
         out = []
-        for name in diff.identifiers_removed:
+        for name in diff.identifiers_removed[:_MAX_REMOVED_NAMES]:
             if name in _KEYWORDS or len(name) < 3 or identifier_group(name) is None:
                 continue
-            if re.match(r"^_*test", name, re.IGNORECASE) or re.search(r"(_test|Tests?)(_|$|[A-Z])", name):
+            if _TEST_NAME_START.match(name) or _TEST_NAME_PART.search(name):
                 continue   # a deleted test says little about the earlier approach
-            shaped = "_" in name.strip("_") or bool(re.search(r"[a-z][A-Z]", name)) or \
-                (name.isupper() and len(name) >= 3)
-            used = re.search(r"(?<![\w$])%s\s*[(=\[.:]|[.>]%s\b|\b(def|function|class|const|let|var|func|struct|"
-                             r"enum|interface|define|static|void|int|bool|auto|val|fn|type)\s+%s\b"
-                             % (re.escape(name), re.escape(name), re.escape(name)), removed_text)
+            shaped = "_" in name.strip("_") or bool(_CAMEL_STEP.search(name)) or (name.isupper() and len(name) >= 3)
+            used = name in used_names
             if shaped or used:
                 out.append((0 if shaped else 1, -len(identifier_group(name) or []), name))
         # Names that are clearly the project's own (load_books, BOOKS_FILE) before single words (dump).
@@ -1259,12 +1270,14 @@ class _Bank(object):
     def added_names(self, view: _RepoView, diff: Optional[CommitDiff], exclude: Set[str]) -> List[Symbol]:
         if diff is None:
             return []
+        added_text = "\n".join(t for rows in diff.added.values() for _n, t in rows)
         out = []
         for name in diff.identifiers_added:
             if name in exclude or name in _KEYWORDS or identifier_group(name) is None:
                 continue
             sym = view.resolve(name)
-            if sym is not None:
+            # Only a function or class the commit DEFINED was added by it; one it merely calls was not.
+            if sym is not None and _defines(added_text, name):
                 out.append(sym)
         out.sort(key=lambda s: (-view.callers.get(s.name, 0), s.path, s.start_line))
         return out
@@ -1358,12 +1371,12 @@ class _Bank(object):
             path = code_files[0].path
             date = _nice_date(c.date)
             qid = self.qid(ctx, "history_change", c.sha[:7])
-            if own is True:
+            why = "why did you change it?" if own is True else "why was it changed?"
+            if path in view.files:
                 text = ("On %s the code in %s moved away from an earlier approach. What did the earlier version do, "
-                        "and why did you change it?" % (date, path))
-            else:
-                text = ("On %s the code in %s moved away from an earlier approach. What did the earlier version do, "
-                        "and why was it changed?" % (date, path))
+                        "and %s" % (date, path, why))
+            else:  # the file itself was replaced and no longer exists
+                text = "On %s %s was replaced by new code. What did it do, and %s" % (date, path, why)
             if not _safe_history_text(text, c, view, diff):
                 continue
             skip = textutil.term_set(text)
@@ -1424,10 +1437,11 @@ class _Bank(object):
             if not bulk:
                 return
             items = [view.commit_ev(c.sha) for c in commits[:2]]
+            facts_b = self.first_commit_facts(ctx, qid, commits[:2], textutil.term_set(text))
             self.emit(ctx, "history_order", qid, text,
                       "Ownership: the history of %s is too short to show how it was built, so the candidate's own "
                       "account of the order matters." % ctx.project,
-                      "ownership", 2, [], 0, items, _prio("history_order_bulk") * ctx.weight)
+                      "ownership", 2, facts_b, 1 if facts_b else 0, items, _prio("history_order_bulk") * ctx.weight)
             return
         share = float(heuristics.value("question_history_early_share"))
         early_n = max(1, int(round(len(commits) * share + 0.4999)))
@@ -1450,16 +1464,67 @@ class _Bank(object):
             seen.add(tuple(group))
             first_commit = commits[first_added[path]]
             items_f = [view.file_ev(path) if path in view.files else None, view.commit_ev(first_commit.sha)]
+            # A file name is visible in today's code: it shows knowledge of the code, not of the order.
             facts.append(self.fact(qid, "early:" + path, "%s was written in the first commits (%s)" % (
-                path, first_commit.date), [group], "history", items_f,
-                "What was the very first piece of %s that worked, and in which file was it?" % ctx.project,
-                history_only=True))
+                path, first_commit.date), [group], "file", items_f,
+                "What was the very first piece of %s that worked, and in which file was it?" % ctx.project))
             if len(seen) >= 4:
                 break
+        facts.extend(self.first_commit_facts(ctx, qid, early[:2], textutil.term_set(text)))
         items = [view.commit_ev(c.sha) for c in early[:2]]
         self.emit(ctx, "history_order", qid, text,
                   "Ownership: the order in which %s was written is visible only in its history." % ctx.project,
                   "ownership", 2, facts, 1, items, _prio("history_order") * ctx.weight)
+
+    def sql_facts(self, view: _RepoView, qid: str, path: str) -> Tuple[List[Fact], List[Dict[str, Any]]]:
+        """Facts for 'show me one SQL query in <path>': the tables its queries use, and how a query
+        works or is made fast (join, subquery, index, order, limit, ...). Any query of the file counts."""
+        tables: List[str] = []
+        sites: List[int] = []
+        for number, line in enumerate(view.lines(path), 1):
+            for match in _SQL_TABLE.finditer(line):
+                name = match.group(1)
+                if name.upper() in _SQL_WORDS or name in tables:
+                    continue
+                tables.append(name)
+                sites.append(number)
+        if not tables:
+            return [], []
+        items = [view.checker.code_range(view.name, path, line, line) for line in sites[:2]]
+        items = [i for i in items if i]
+        groups = [terms(t) for t in tables[:6] if terms(t)]
+        facts: List[Fact] = []
+        table_fact = self.fact(qid, "sql-tables", "a table the queries in %s use: %s" % (path, ", ".join(tables[:4])),
+                               groups, "identifier", items,
+                               "Which table does that query read, and what does one row of it hold?")
+        if table_fact is not None:
+            facts.append(table_fact)
+        technique = self.fact(qid, "sql-technique", "how the query works or is made fast (join, subquery, index, "
+                              "ordering, limit)", [terms(w) for w in _SQL_TECHNIQUE_WORDS], "concept", items,
+                              "What in that query decides which rows come back, and what would you add to keep it "
+                              "fast on a large table?")
+        if technique is not None:
+            facts.append(technique)
+        return facts, items
+
+    def first_commit_facts(self, ctx: _Ctx, qid: str, commits: List[Commit], skip: Set[str]) -> List[Fact]:
+        """'What the first commits were about', from commit-message words that today's code does not show
+        (a reader of the final code cannot know them). Empty when every word is visible in the code."""
+        view = ctx.view
+        out: List[Fact] = []
+        for index, c in enumerate(commits):
+            if view.suspicious_commit(c):
+                continue
+            groups = _term_groups(_subject_terms(c, set(ctx.name_terms) | view.visible_terms), skip)
+            if not groups:
+                continue
+            fact = self.fact(qid, "first-commit-%d" % index, "an early commit: %s" % one_line(c.subject, 100),
+                             groups, "history", [view.commit_ev(c.sha)],
+                             "What did the very first version of %s do, before the rest was added?" % ctx.project,
+                             history_only=True)
+            if fact is not None:
+                out.append(fact)
+        return out
 
     # -- team --------------------------------------------------------------------------------------
 
@@ -1890,7 +1955,7 @@ class _Bank(object):
         ctx = ctxs[0] if ctxs else None
         qid = self.qid(ctx, "requirement", req.id)
         return self.emit(ctx, "requirement", qid,
-                         "The job needs %s. Where in your projects did you use it, and what would you do differently "
+                         "The job needs %s. Where in your projects have you used this, and what would you do differently "
                          "now?" % label,
                          "Job fit: no project shows %s in its code, so the candidate is asked where they used it." %
                          label, "job_fit", 2, [], 0, [jd_item], base * (ctx.weight if ctx else 1.0),
@@ -2056,14 +2121,16 @@ class _Bank(object):
             anchor = _sql_anchor(view)
             if anchor is not None and free(("sql", view.name)):
                 path, sym = anchor
-                if sym is not None:
-                    facts = self.body_facts(view, qid, sym, view.label(sym), limit=3)
-                    items = [view.symbol_ev(sym)]
-                else:
-                    items = [view.file_ev(path, 60)]
-                    facts = [self.symbol_fact(view, qid, s, "Which function runs that query, and what does it do with "
-                                                            "the rows?") for s in view.by_path.get(path, [])
-                             if not s.is_test][:3]
+                facts, items = self.sql_facts(view, qid, path)
+                if not facts:   # no table found in the queries: fall back to the code around them
+                    if sym is not None:
+                        facts = self.body_facts(view, qid, sym, view.label(sym), limit=3)
+                        items = [view.symbol_ev(sym)]
+                    else:
+                        items = [view.file_ev(path, 60)]
+                        facts = [self.symbol_fact(view, qid, s, "Which function runs that query, and what does it do "
+                                                                "with the rows?") for s in view.by_path.get(path, [])
+                                 if not s.is_test][:3]
                 return done("Show me one SQL query in %s: what does it return, and how would you make it faster on a "
                             "large table?" % path, "%s uses SQL in %s." % (ctx.project, path), 2, facts, items,
                             ("sql", view.name))
@@ -2184,6 +2251,21 @@ def _is_numeric(value: str) -> bool:
     if not flat or not _NUMERIC_VALUE.match(flat) or not re.search(r"\d", flat):
         return False
     return re.sub(r"[uUlLfF]+$", "", flat) not in ("0", "1", "0.0", "1.0", "-1", "0x0", "0x1", "(0)", "(1)")
+
+
+def _defines(text: str, name: str) -> bool:
+    """True when `text` (added lines of a diff) contains a definition of `name`, not just a use."""
+    n = re.escape(name)
+    patterns = (
+        r"\b(def|function|class|func|fn|struct|interface|enum|trait|type|module|object|record)\s+%s\b" % n,
+        r"\b(const|let|var|val)\s+%s\s*=" % n,
+        r"(^|[\s,{])%s\s*[:=]\s*(async\s+)?(function\b|\([^)]*\)\s*=>|\w+\s*=>)" % n,
+        r"^\s*%s\s*\([^)]*\)\s*\{" % n,                                        # method in a JS/TS class
+        r"^\s*[\w<>\[\],\s\*&:]+[\s\*&]%s\s*\([^;]*$" % n,                      # C, C++, Java, C# style
+        r"(^|\s)#define\s+%s\b" % n,
+        r"^\s*%s\s*=" % n,                                                      # module-level constant
+    )
+    return any(re.search(p, text, re.MULTILINE) for p in patterns)
 
 
 def _subject_groups(c: Commit, name_terms: Set[str], visible: Set[str], skip: Set[str]) -> List[List[str]]:
@@ -2657,6 +2739,13 @@ def _sql_anchor(view: _RepoView) -> Optional[Tuple[str, Optional[Symbol]]]:
 
 _DANGLING = frozenset("or and a an the with of to for in on such as like including e.g".split())
 
+# Table names in SQL written in upper case (lower-case "from" would match Python and JS imports).
+_SQL_TABLE = re.compile(r"\b(?:FROM|JOIN|INTO|UPDATE|TABLE(?:\s+IF\s+NOT\s+EXISTS)?)\s+[`\"\[]?([A-Za-z_]\w*)")
+_SQL_WORDS = frozenset("SELECT WHERE VALUES SET IF NOT EXISTS AS ON ONLY LATERAL DUAL".split())
+_SQL_TECHNIQUE_WORDS = ("join", "subquery", "sub query", "nested query", "index", "indexes", "order by", "sorted",
+                        "limit", "offset", "group by", "aggregate", "count", "explain", "query plan", "paging",
+                        "pagination", "primary key", "foreign key", "transaction", "prepared statement")
+
 
 def _req_label(req: Any) -> str:
     """Short name of a requirement for a question: its label, or the start of its text when the label
@@ -2768,9 +2857,9 @@ def _followup(prep: Prep, state: InterviewState, j: Judgement) -> Optional[Quest
             if fact.probe:
                 candidates.append(("fact-" + fact.id.rsplit("#", 1)[-1], fact.probe, missed[index:] + missed[:index],
                                    []))
-        # A generic "point to the function" probe does not help an ownership question: when every
-        # fact probe of a history question has been asked, the interview moves on instead.
-        if _root_kind_of(prep, state, q) not in _HISTORY_KINDS:
+        # A generic "point to the function" probe does not help an ownership or a "why" question:
+        # when every fact probe has been asked, the interview moves on instead.
+        if _root_kind_of(prep, state, q) not in _HISTORY_KINDS + _WHY_KINDS:
             candidates.append(("deeper", deeper, missed, []))
     used = set(state.used or [])
     for anchor, text, facts, items in candidates:
