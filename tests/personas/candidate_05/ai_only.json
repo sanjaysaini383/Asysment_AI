@@ -19,11 +19,11 @@
     },
     {
       "question": null,
-      "answer": "My own timetable has times like 9:00 without the leading zero, and the ics time was made by just removing the colon and adding seconds, so 9:00 came out as T90000 which is one digit short and google calendar refused the whole file. I fixed it in the parser, every time now goes through a small function that checks it looks like a time with a regex and pads the hour to two digits, so by the time it reaches the ics code it is always 09:00. I also made the parser check the day names at the same time, added tests, and changed a few rows in the sample csv to 9:00 so the sample covers it."
+      "answer": "It takes the list of classes that came out of the csv parser, the semester start date and the optional last day. It builds the ics text line by line, first the calendar header lines, then for every class one event block, a uid made from the index, a timestamp which I set to the sem start so the output is the same on every run, then the start and end made from the first date on or after the sem start that falls on that weekday plus the class time in the Kolkata timezone, then the weekly repeat rule which either counts 16 weeks or runs until the last day, and the course as the summary and the room as the location. It returns one string joined with CRLF line endings because ics files want that. It does not touch the classes or write any file, the cli does the writing."
     },
     {
       "question": null,
-      "answer": "It was my own real timetable csv, I had typed the morning classes as 9:00 instead of 09:00 like in the sample. The tool ran fine, but when I imported the file into google calendar it rejected it, because the start time of those classes came out as T90000 which is not a valid time. The sample file only had 09:00 rows so I never saw it before that."
+      "answer": "My own timetable has times like 9:00 without the leading zero, and the ics time was made by just removing the colon and adding seconds, so 9:00 came out as T90000 which is one digit short and google calendar refused the whole file. I fixed it in the parser, every time now goes through a small function that checks it looks like a time with a regex and pads the hour to two digits, so by the time it reaches the ics code it is always 09:00. I also made the parser check the day names at the same time, added tests, and changed a few rows in the sample csv to 9:00 so the sample covers it."
     }
   ]
 }

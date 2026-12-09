@@ -19,11 +19,11 @@
     },
     {
       "question": null,
-      "answer": "A rock would sometimes stand still for one step. I was removing rocks that went off the bottom with splice inside the for loop over the rocks, and when you remove item i the next one slides into its place and the loop index skips over it, so that rock did not move that step and was not checked against the raft either. I noticed it while writing the first tests for world.js, the positions after a step were not what I expected, and it probably explains the jitter I had seen sometimes. The fix was to move everything first and then filter out the ones that are gone in a second pass, same thing for the lanterns."
+      "answer": "It takes the seed, the river number basically. It makes the random generator from that seed and builds a fresh state object, the raft sitting in the middle near the bottom with its size, empty lists for rocks and lanterns, time and distance at zero, where the next row of rocks is due which is one row gap away, the gap lane starting in the middle, score zero, three lives, the safe timer at zero and over set to false. It does not change anything outside, it just returns that object, and main.js or the bot keeps it and passes it into stepWorld every step. Same seed means the same river because every random number comes out of that one generator."
     },
     {
       "question": null,
-      "answer": "It takes the seed, the river number basically. It makes the random generator from that seed and builds a fresh state object, the raft sitting in the middle near the bottom with its size, empty lists for rocks and lanterns, time and distance at zero, where the next row of rocks is due which is one row gap away, the gap lane starting in the middle, score zero, three lives, the safe timer at zero and over set to false. It does not change anything outside, it just returns that object, and main.js or the bot keeps it and passes it into stepWorld every step. Same seed means the same river because every random number comes out of that one generator."
+      "answer": "A rock would sometimes stand still for one step. I was removing rocks that went off the bottom with splice inside the for loop over the rocks, and when you remove item i the next one slides into its place and the loop index skips over it, so that rock did not move that step and was not checked against the raft either. I noticed it while writing the first tests for world.js, the positions after a step were not what I expected, and it probably explains the jitter I had seen sometimes. The fix was to move everything first and then filter out the ones that are gone in a second pass, same thing for the lanterns."
     }
   ]
 }

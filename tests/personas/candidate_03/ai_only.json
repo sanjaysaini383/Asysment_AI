@@ -19,11 +19,11 @@
     },
     {
       "question": null,
-      "answer": "The first thing was just one script that could add an expense and list them from a json file. Then came the balances with an equal split and the member command for people who never paid anything. Then I switched the money to whole paise because the float split was a paisa off when I checked it by hand, and after that the settle command. Then I broke it into a package with the money, ledger, settle and cli modules and wrote tests, then --among for expenses only some people share, the summary command with the example file, and the last thing was saving through a temp file after we lost our real room file on a full pen drive."
+      "answer": "It gets the parsed args from argparse, really it only needs the file path out of them. It loads the ledger json, works out the balances for everybody in the room, and hands those to the settle function which turns them into a list of payments, who pays whom and how many paise. Then it just prints each one as a line like Kima pays Ruata 80.00, with the paise turned back into rupees for display, or it says nobody owes anything when the list is empty. It does not write anything back to the file, settle is read only."
     },
     {
       "question": null,
-      "answer": "It gets the parsed args from argparse, really it only needs the file path out of them. It loads the ledger json, works out the balances for everybody in the room, and hands those to the settle function which turns them into a list of payments, who pays whom and how many paise. Then it just prints each one as a line like Kima pays Ruata 80.00, with the paise turned back into rupees for display, or it says nobody owes anything when the list is empty. It does not write anything back to the file, settle is read only."
+      "answer": "The first thing was just one script that could add an expense and list them from a json file. Then came the balances with an equal split and the member command for people who never paid anything. Then I switched the money to whole paise because the float split was a paisa off when I checked it by hand, and after that the settle command. Then I broke it into a package with the money, ledger, settle and cli modules and wrote tests, then --among for expenses only some people share, the summary command with the example file, and the last thing was saving through a temp file after we lost our real room file on a full pen drive."
     }
   ]
 }
