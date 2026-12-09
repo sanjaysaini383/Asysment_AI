@@ -39,6 +39,12 @@ def test_bulk_import_with_failed_answers_is_not_author():
     assert outcome(report)["verdict"] == "Not Author"
 
 
+def test_scattered_common_words_do_not_prove_history():
+    # The reader's sentence holds "book" and "file" apart; that is not recalling BOOKS_FILE.
+    report, _turns = interview("syn_01", "reader", "ai_only")
+    assert outcome(report)["verdict"] != "Author"
+
+
 def test_failing_build_with_weak_answers_is_no_accusation():
     # A build that fails (a header never committed) says nothing about who wrote the code.
     report, _turns = interview("candidate_06", "generic", "copilot")

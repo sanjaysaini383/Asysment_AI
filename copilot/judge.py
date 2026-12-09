@@ -47,6 +47,34 @@ _DESIGN_KINDS = ("constant_why", "dependency_why", "structure_why")
 _WORK_HISTORY_PROBE = "How did the work on it go over time"
 
 
+def _removed_name(fact: Fact) -> bool:
+    """A fact naming code that a commit removed (it no longer exists on main)."""
+    return bool(fact.history_only) and bool(re.search(r"#removed[-:]", fact.id or ""))
+
+
+def _ordered_index(groups: Sequence[Sequence[str]], sequence: Sequence[str], visible: Set[str]) -> Optional[int]:
+    """Index of the first group whose terms occur next to each other, in order, in the answer's term
+    sequence (typo-tolerant). A one-word group counts only when that word is not part of today's
+    code vocabulary, since anyone describing the current code says such words anyway."""
+    words = list(sequence)
+    pool = set(words)
+    for index, group in enumerate(groups):
+        group = [t for t in group if t]
+        if not group:
+            continue
+        if len(group) == 1:
+            if group[0] in pool and group[0] not in visible:
+                return index
+            continue
+        size = len(group)
+        for start in range(len(words) - size + 1):
+            if all(textutil.fuzzy_member(group[k], {words[start + k]}) is not None for k in range(size)):
+                return index
+        if textutil.fuzzy_member("".join(group), pool) is not None:
+            return index
+    return None
+
+
 def _root_kind(prep: Any, q: Question) -> str:
     """The kind of the question a follow-up chain started from (the question's own kind otherwise)."""
     kind, current, seen = q.kind, q, set()
@@ -363,8 +391,16 @@ def _judge(prep: Any, q: Question, asked: Optional[str], text: str, turn: int, o
     matched: List[Tuple[str, str]] = []
     missed: List[str] = []
     clause_pools: List[Set[str]] = []
+    sequence = textutil.terms(scoring) if not empty else []
     for fact, groups in facts:
-        index = textutil.alternatives_present(groups, fact_pool) if not empty else None
+        if empty:
+            index = None
+        elif _removed_name(fact):
+            # Code that no longer exists is the strongest history fact: its words must be said together
+            # and in order ("save books", "BOOKS_FILE"); scattered common words do not count.
+            index = _ordered_index(groups, sequence, vocabulary)
+        else:
+            index = textutil.alternatives_present(groups, fact_pool)
         if index is not None and not clause_pools:
             clause_pools = [_fact_pool(_pool(c, targets, fact_terms), fact_terms) for _a, _b, c in clauses]
         quote = _quote(clauses, clause_pools, groups[index], targets) if index is not None else None
