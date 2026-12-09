@@ -15,23 +15,23 @@ per interview, 10 scripted answers) and `bash tools/run_all.sh` (through the har
 
 | candidate | start (s) | suggest mean / max (s) | record max (s) | notes max (s) | report (s) | peak RAM (MB) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| candidate_01 | 1.24 | 0.006 / 0.052 | 0.003 | 0.002 | 0.021 | 25.5 |
-| candidate_02 | 0.95 | 0.004 / 0.035 | 0.003 | 0.004 | 0.026 | 25.1 |
-| candidate_03 | 1.08 | 0.005 / 0.042 | 0.002 | 0.005 | 0.017 | 25.2 |
-| candidate_04 | 0.89 | 0.004 / 0.036 | 0.003 | 0.002 | 0.023 | 23.8 |
-| candidate_05 | 0.99 | 0.004 / 0.033 | 0.003 | 0.004 | 0.021 | 24.4 |
-| candidate_06 | 0.91 | 0.004 / 0.036 | 0.002 | 0.002 | 0.017 | 25.0 |
-| syn_01 | 0.58 | 0.004 / 0.036 | 0.002 | 0.003 | 0.017 | 23.5 |
-| syn_02 | 0.58 | 0.004 / 0.034 | 0.002 | 0.003 | 0.018 | 23.6 |
-| syn_03 | 0.65 | 0.005 / 0.039 | 0.003 | 0.004 | 0.019 | 23.6 |
-| syn_04 | 0.54 | 0.004 / 0.037 | 0.002 | 0.002 | 0.018 | 23.1 |
-| syn_05 | 0.56 | 0.004 / 0.035 | 0.003 | 0.002 | 0.024 | 23.1 |
-| syn_06 | 0.57 | 0.004 / 0.033 | 0.003 | 0.004 | 0.018 | 23.5 |
-| syn_07 | 0.52 | 0.004 / 0.038 | 0.002 | 0.003 | 0.019 | 23.2 |
-| syn_08 | 0.52 | 0.004 / 0.036 | 0.003 | 0.003 | 0.018 | 23.1 |
+| candidate_01 | 1.24 | 0.004 / 0.029 | 0.003 | 0.003 | 0.018 | 25.8 |
+| candidate_02 | 1.13 | 0.009 / 0.078 | 0.005 | 0.005 | 0.016 | 25.4 |
+| candidate_03 | 0.79 | 0.004 / 0.033 | 0.001 | 0.003 | 0.017 | 25.5 |
+| candidate_04 | 0.77 | 0.004 / 0.038 | 0.002 | 0.002 | 0.015 | 24.3 |
+| candidate_05 | 0.72 | 0.004 / 0.032 | 0.004 | 0.008 | 0.026 | 24.6 |
+| candidate_06 | 1.01 | 0.005 / 0.041 | 0.003 | 0.003 | 0.018 | 24.8 |
+| syn_01 | 0.53 | 0.003 / 0.022 | 0.001 | 0.002 | 0.016 | 23.5 |
+| syn_02 | 0.68 | 0.004 / 0.034 | 0.003 | 0.003 | 0.014 | 23.7 |
+| syn_03 | 0.59 | 0.004 / 0.035 | 0.002 | 0.002 | 0.013 | 23.8 |
+| syn_04 | 0.59 | 0.005 / 0.045 | 0.002 | 0.002 | 0.015 | 23.6 |
+| syn_05 | 0.47 | 0.003 / 0.024 | 0.002 | 0.001 | 0.011 | 23.3 |
+| syn_06 | 0.56 | 0.005 / 0.041 | 0.007 | 0.009 | 0.029 | 23.8 |
+| syn_07 | 0.46 | 0.004 / 0.039 | 0.003 | 0.002 | 0.018 | 23.4 |
+| syn_08 | 0.42 | 0.003 / 0.028 | 0.002 | 0.002 | 0.016 | 23.5 |
 
-- **Preparation (`start`)**: 0.5-1.3 s per candidate (limit 600 s).
-- **Time per suggestion**: 4-6 ms on average, at most 52 ms (limit 20 s). The first suggestion
+- **Preparation (`start`)**: 0.4-1.3 s per candidate (limit 600 s); at most 1.9 s on 12 real public repositories in 11 languages (doc/TESTING.md section 7).
+- **Time per suggestion**: 3-9 ms on average, at most 78 ms (limit 20 s). The first suggestion
   of an interview is the slowest; later ones reuse the question bank built in `start`.
 - **Peak memory**: 23-26 MB resident per interview process (`resource.getrusage` maximum RSS).
 - **VRAM**: 0. No model and no GPU are used.
