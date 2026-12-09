@@ -320,11 +320,22 @@ def test_contradicted_claim_counts_as_static_negative(base01):
     p.claims = [claim]
     iv = Interview(prep)
     weak(iv)
-    weak(iv, "claim_probe")
+    weak(iv, "contradiction_probe")
     report = iv.report()
     assert report["verdict"] == "Not Author"
     assert "repository checks found that 1 resume claim is contradicted" in report["summary"]
     assert harness_problems(report, prep, answered=True) == []
+
+
+def test_weak_claim_probes_are_not_failed_ownership(base01):
+    # "Where in the code does your resume claim happen?" is an understanding question: missing it says
+    # nothing about who wrote the code, so it never adds a negative signal.
+    prep = fresh(base01)
+    iv = Interview(prep)
+    weak(iv, "claim_probe")
+    weak(iv, "claim_probe")
+    report = iv.report()
+    assert report["verdict"] != "Not Author"
 
 
 def test_contradiction_or_admission_blocks_author(base01):
@@ -451,8 +462,8 @@ def test_not_author_without_a_repository_is_withdrawn(base07):
     prep = fresh(base07)
     other = without_repo(prep)
     iv = Interview(prep)
-    weak(iv, "claim_probe", project=other)
-    weak(iv, "claim_probe", project=other)
+    weak(iv, "contradiction_probe", project=other)
+    weak(iv, "contradiction_probe", project=other)
     answer = "Someone else wrote that survey script for me."
     iv.add("claim_probe", "ownership", "weak", None, answer, project=other, matched=False, admissions=[answer])
     report = iv.report()

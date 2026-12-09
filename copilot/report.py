@@ -57,10 +57,13 @@ AUTHOR, NOT_AUTHOR, INCONCLUSIVE = "Author", "Not Author", "Inconclusive"
 HISTORY_KINDS = ("history_fix", "history_change", "history_order")
 OWNERSHIP_HISTORY_KINDS = HISTORY_KINDS + ("team_part",)
 # Questions whose strong answer shows authorship (code understanding alone does not).
-PROOF_KINDS = ("history_fix", "history_change", "team_part")
+PROOF_KINDS = ("history_fix", "history_change", "history_order", "team_part")
 # Static repository signals that bear on authorship (others, such as a failing build, do not).
 AUTHORSHIP_NEGATIVES = ("bulk_import", "timeline_mismatch", "team_overclaim")
-OWNERSHIP_TYPE_KINDS = OWNERSHIP_HISTORY_KINDS + ("claim_probe", "contradiction_probe")
+# A weak answer to these counts as a failed ownership answer. A claim probe ("where in the code does
+# your resume claim happen?") is an understanding question: missing it is not evidence that someone
+# else wrote the code, so it is not in the list (avoids false accusations).
+OWNERSHIP_TYPE_KINDS = OWNERSHIP_HISTORY_KINDS + ("contradiction_probe",)
 
 _CODE_TYPES = ("code", "commit")
 _ROUNDS = 2            # answer items and repository items taken from each deciding turn
