@@ -1318,16 +1318,28 @@ def _follow_up(q: Question, outcome: str, level_shown: Optional[int], missed: Se
     project = q.project or q.repo or "the project"
     subject = _subject(q)
     target = subject or project
+    is_commit = bool(subject) and subject.startswith("the change in commit")
+    asked_now = textutil.normalize_space(q.text or "").casefold()
     text: Optional[str] = None
     if outcome in ("partial", "weak"):
         if acknowledged:
             text = "What exactly is still missing for that, and where in %s would you add it?" % project
         else:
             for fid in missed:
-                probe = getattr(fact_by_id.get(fid), "probe", "") or ""
-                if probe.strip():
-                    text = probe
-                    break
+                fact = fact_by_id.get(fid)
+                probe = getattr(fact, "probe", "") or ""
+                if not probe.strip():
+                    continue
+                if textutil.normalize_space(probe).casefold() == asked_now:
+                    # This probe was just asked: say it another way instead of repeating it.
+                    if getattr(fact, "history_only", False) or getattr(fact, "kind", "") == "history":
+                        probe = "Put another way: before that change, what did the program do wrong, in one or " \
+                                "two sentences?"
+                    else:
+                        probe = "Can you give one concrete example from the code for that: the file or function, " \
+                                "and what it does?"
+                text = probe
+                break
             if text is None:
                 if subject:
                     text = ("Can you go through %s step by step: what runs first, what data it uses and what it "
@@ -1348,6 +1360,10 @@ def _follow_up(q: Question, outcome: str, level_shown: Optional[int], missed: Se
     elif outcome == "strong":
         if (level_shown or 0) >= 4:
             text = None
+        elif is_commit:
+            text = ("Why did you make that change the way you did, and what would a simpler approach have cost?"
+                    if (level_shown or 0) < 3 else
+                    "If you had to redo that change for ten times more data, what would you do differently?")
         elif (level_shown or 0) == 3:
             text = "How would you change %s to handle ten times more data, and what would you change first?" % target
         else:
