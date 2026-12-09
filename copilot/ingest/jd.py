@@ -462,9 +462,19 @@ def requirement_label(text: str) -> str:
     m = re.match(u"^(.{1,40}?)\\s+[\u2013\u2014-]\\s+", plain)
     if m and len(m.group(1).split()) <= 5 and _strip_marks(m.group(1)):
         return _strip_marks(m.group(1))
-    words = _INLINE_MARKS.sub(r"\2", plain).split()
-    label = " ".join(words[:5]).rstrip(",;:.").strip()
+    # No label given: the first clause, at most eight words, never ending on a dangling word.
+    body = _INLINE_MARKS.sub(r"\2", plain)
+    clause = re.split(r",|;|\(|\s+(?:that|which|who|such as|for example|e\.g\.|i\.e\.)\s+", body, maxsplit=1)[0]
+    words = clause.split()[:8]
+    while words and words[-1].lower().strip(".:") in _DANGLING_WORDS:
+        words.pop()
+    label = " ".join(words).rstrip(",;:.").strip()
+    if not label:
+        label = " ".join(body.split()[:5]).rstrip(",;:.").strip()
     return _strip_marks(label) or label
+
+
+_DANGLING_WORDS = frozenset("of and with a an the or to for in on such as by from at into about".split())
 
 
 def _keywords(label: str, text: str) -> List[str]:

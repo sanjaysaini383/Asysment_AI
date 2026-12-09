@@ -13,13 +13,13 @@ M, N = "must", "nice"
 SAMPLE_JDS = {
     "candidate_01": ("Data Engineer Intern", [
         ("SQL", M), ("Python", M), ("ETL pipelines", M), ("Data quality", M),
-        ("Experience with a relational database", N), ("Experience with scheduling or automating", N)]),
+        ("Experience with a relational database", N), ("Experience with scheduling or automating jobs", N)]),
     "candidate_02": ("Software Engineer Intern - Kettlewick Systems", [
         ("Java", M), ("Object-oriented programming", M), ("REST basics", M), ("Testing", M),
         ("Git in a team", N), ("SQL basics", N)]),
     "candidate_03": ("Backend Developer Intern", [
         ("Python", M), ("REST APIs", M), ("SQL", M), ("Testing", M),
-        ("Experience with finding and fixing", N), ("Clear written communication", N)]),
+        ("Experience with finding and fixing a bug", N), ("Clear written communication", N)]),
     "candidate_04": ("Backend/ML Platform Intern", [
         ("Python", M), ("REST APIs", M), ("Docker", M), ("Testing", M), ("Redis", N), ("PostgreSQL", N)]),
     "candidate_05": ("Full-Stack Developer Intern", [
@@ -120,7 +120,7 @@ def test_numbered_lists_and_label_lines():
             "Preferred:\n"
             "1. Familiarity with CI pipelines.\n")
     jd = parse_jd(text)
-    assert _summary(jd) == [("Experience writing automated tests in", M), ("Knowledge of Selenium", M),
+    assert _summary(jd) == [("Experience writing automated tests in Java", M), ("Knowledge of Selenium", M),
                             ("Familiarity with CI pipelines", N)]
     assert jd.requirements[1].text == "Knowledge of Selenium."
 
@@ -283,14 +283,14 @@ def test_requirement_labels():
     assert requirement_label("**Docker**: write a Dockerfile") == "Docker"
     assert requirement_label("SQL — joins and indexes") == "SQL"
     assert requirement_label("Experience building and operating distributed systems at scale: Kafka") == \
-        "Experience building and operating distributed"
+        "Experience building and operating distributed systems at scale"
     assert requirement_label("Experience with an HTTP API, as its author or as its user.") == \
         "Experience with an HTTP API"
     assert requirement_label("Git") == "Git"
     assert requirement_label("**SQL:** you can write queries") == "SQL"
     assert requirement_label("__Python:__ scripts") == "Python"
     assert requirement_label("`Go`: services") == "Go"
-    assert requirement_label("**Python** and Django experience for APIs") == "Python and Django experience for"
+    assert requirement_label("**Python** and Django experience for APIs") == "Python and Django experience for APIs"
 
 
 def test_deterministic():
