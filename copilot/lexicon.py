@@ -153,7 +153,7 @@ CONCEPT_TRIGGERS: List[Tuple[str, List[str]]] = [
     ("storage", ["stor", "file", "format"]),
     ("data_structures", ["data structur", "hash", "tree", "algorithm"]),
     ("linux", ["linux", "unix", "command line", "shell", "make", "cmake", "process", "system call"]),
-    ("debugging", ["debug", "crash", "hang", "sanitiz", "core dump"]),
+    ("debugging", ["debug", "crash", "hang", "sanitiz", "core dump", "bug", "fixing", "troubleshoot"]),
     ("frontend", ["frontend", "front end", "html", "css", "react", "ui", "dom"]),
     ("concurrency", ["concurren", "thread", "async", "parallel"]),
     ("performance", ["perform", "benchmark", "measur", "latenc", "optimi"]),

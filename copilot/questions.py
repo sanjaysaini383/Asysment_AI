@@ -1106,7 +1106,7 @@ class _Bank(object):
         facts: List[Optional[Fact]] = []
         purpose, purpose_ev = _purpose_terms(view, ctx)
         if purpose:
-            facts.append(self.fact(qid, "purpose", "What it is for: %s" % ", ".join(purpose), [[t] for t in purpose],
+            facts.append(self.fact(qid, "purpose", "what it is for: %s" % ", ".join(purpose), [[t] for t in purpose],
                                    "concept", [purpose_ev], "What is %s for, and who would use it?" % ctx.project))
         items: List[Optional[Dict[str, Any]]] = [purpose_ev]
         if entry is not None:
@@ -1223,34 +1223,34 @@ class _Bank(object):
         date = _nice_date(c.date)
         commit_item = view.commit_ev(c.sha)
         facts: List[Optional[Fact]] = []
-        symptom = _subject_terms(c, set(ctx.name_terms) | view.visible_terms)
-        groups = _term_groups(symptom, skip)
+        groups = _subject_groups(c, set(ctx.name_terms), view.visible_terms, skip)
         if groups:
-            facts.append(self.fact(qid, "symptom", "The problem the commit fixed: %s" % one_line(c.subject, 120),
+            facts.append(self.fact(qid, "symptom",
+                                   _subject_fact_text(c, set(ctx.name_terms), skip, "the problem the commit fixed"),
                                    groups, "history", [commit_item],
                                    "What input or situation made the problem show up before the change on %s?" % date,
                                    history_only=True))
         for sym in info["changed"][:2]:
             facts.append(self.symbol_fact(view, qid, sym, "Which function in %s did that change touch, and what "
                                                           "does it do differently now?" % sym.path,
-                                          text="The fix changed %s in %s" % (view.label(sym), sym.path),
+                                          text="the fix changed %s in %s" % (view.label(sym), sym.path),
                                           extra=[commit_item]))
         added = self.added_names(view, info["diff"], exclude={s.name for s in info["changed"]})
         for sym in added[:2]:
             facts.append(self.symbol_fact(view, qid, sym, "What new function or name did that change add in %s, and "
                                                           "why?" % sym.path,
-                                          text="The fix added %s in %s" % (view.label(sym), sym.path),
+                                          text="the fix added %s in %s" % (view.label(sym), sym.path),
                                           extra=[commit_item]))
         for test in info["tests"][:1]:
             specific = [t for t in unique(terms(test.name)) if t not in _GENERIC_NAMES and len(t) >= 3
                         and t not in ("test", "tests")]
             test_groups = [["test", t] for t in specific[:4] if textutil.fuzzy_member(t, skip) is None]
-            facts.append(self.fact(qid, "test:" + test.name, "A test was added with the fix: %s in %s" % (
+            facts.append(self.fact(qid, "test:" + test.name, "a test was added with the fix: %s in %s" % (
                 test.name, test.path), test_groups, "identifier", [view.symbol_ev(test), commit_item],
                 ("Which test was added with that change, and what does it check?" if neutral else
                  "Which test did you add with that change, and what does it check?")))
         for name in view.removed_identifiers(info["diff"])[:2] if info["diff"] is not None else []:
-            facts.append(self.fact(qid, "removed:" + name, "Removed by the fix (no longer on main): %s" % name,
+            facts.append(self.fact(qid, "removed:" + name, "removed by the fix (no longer on main): %s" % name,
                                    [identifier_group(name)], "history", [commit_item],
                                    "What did the code use before the change on %s, and why was it dropped?" % date,
                                    history_only=True))
@@ -1370,7 +1370,7 @@ class _Bank(object):
             commit_item = view.commit_ev(c.sha)
             facts: List[Optional[Fact]] = []
             for name in removed[:3]:
-                facts.append(self.fact(qid, "removed:" + name, "The earlier version used %s (gone from main)" % name,
+                facts.append(self.fact(qid, "removed:" + name, "the earlier version used %s (gone from main)" % name,
                                        [identifier_group(name)], "history", [commit_item],
                                        "What was the earlier code in %s built around before %s?" % (path, date),
                                        history_only=True))
@@ -1379,15 +1379,15 @@ class _Bank(object):
             for sym in (added + [s for s in changed if s not in added])[:2]:
                 facts.append(self.symbol_fact(view, qid, sym, "What took the place of the earlier code, and where is "
                                                               "it now?",
-                                              text="The change added or reworked %s in %s" % (view.label(sym),
+                                              text="the change added or reworked %s in %s" % (view.label(sym),
                                                                                               sym.path),
                                               extra=[commit_item]))
             for const in self.added_constants(view, diff)[:1]:
                 facts.append(self.constant_fact(view, qid, const, "Which named value did that change introduce, and "
                                                                   "why that value?"))
-            groups = _term_groups(_subject_terms(c, set(ctx.name_terms) | view.visible_terms), skip)
+            groups = _subject_groups(c, set(ctx.name_terms), view.visible_terms, skip)
             if groups:
-                facts.append(self.fact(qid, "subject", "The commit message: %s" % one_line(c.subject, 120), groups,
+                facts.append(self.fact(qid, "subject", "the commit message: %s" % one_line(c.subject, 120), groups,
                                        "history", [commit_item],
                                        "In your own words, what was the earlier approach, and what replaced it?",
                                        history_only=True))
@@ -1707,7 +1707,7 @@ class _Bank(object):
             facts.append(self.symbol_fact(view, qid, sym, "Which parts of %s would you have to touch first, and "
                                                           "why?" % component))
         groups = [terms(w) for w in technique_words.split()] + _ADAPT_GROUPS_EXTRA.get(kind, [])
-        facts.append(self.fact(qid, "technique", "Names a concrete technique for that constraint (for example %s)"
+        facts.append(self.fact(qid, "technique", "a concrete technique for that constraint (for example %s)"
                                % ", ".join(technique_words.split()[:4]), groups, "concept", [comp_ev],
                                "What would break first under that constraint, and what exactly would you change in "
                                "%s to deal with it?" % component))
@@ -1871,7 +1871,8 @@ class _Bank(object):
 
     def requirement(self, req: Any, ctxs: List[_Ctx]) -> bool:
         concept = lexicon.concept_of(req.text, req.label)
-        techs = [t for t in lexicon.tech_mentions(req.label) if t[0] != "language"]
+        # A language or a query language ("SQL") is a skill area, not a library to look for.
+        techs = [t for t in lexicon.tech_mentions(req.label) if t[0] not in ("language", "query_language")]
         if not techs and concept in (None, "programming", "design_reasoning"):
             return False
         label = _req_label(req)
@@ -1881,9 +1882,8 @@ class _Bank(object):
         for ctx in ordered:
             if ctx.view is None:
                 continue
-            if techs:
-                found = self.tech_anchor(ctx, req, techs, label, base, jd_item)
-            else:
+            found = bool(techs) and self.tech_anchor(ctx, req, techs, label, base, jd_item)
+            if not found and concept not in (None, "programming", "design_reasoning"):
                 found = self.concept_anchor(ctx, req, concept, label, base, jd_item)
             if found:
                 return True
@@ -1995,7 +1995,7 @@ class _Bank(object):
                 found = [t for t in _subject_terms(c, ctx.name_terms) if textutil.fuzzy_member(t, skip) is None]
                 if len(found) >= 2:
                     groups.append(found[:2])
-            facts = [self.fact(qid, "commits", "Names a real change from the history of %s" % ctx.project, groups,
+            facts = [self.fact(qid, "commits", "a real change from the history of %s" % ctx.project, groups,
                                "history", [view.commit_ev(c.sha) for c in commits[-3:]],
                                "Which change in %s do you remember best, and what did that commit contain?" %
                                ctx.project, history_only=True)]
@@ -2186,8 +2186,34 @@ def _is_numeric(value: str) -> bool:
     return re.sub(r"[uUlLfF]+$", "", flat) not in ("0", "1", "0.0", "1.0", "-1", "0x0", "0x1", "(0)", "(1)")
 
 
-def _subject_terms(c: Commit, exclude: Set[str]) -> List[str]:
-    text = c.subject + " " + (c.body or "")[:200]
+def _subject_groups(c: Commit, name_terms: Set[str], visible: Set[str], skip: Set[str]) -> List[List[str]]:
+    """OR-groups for the fact 'what this commit was about'.
+
+    Two ways to meet it: (a) pairs of words that only the history shows (not in the final code's
+    vocabulary); (b) three of the commit subject's own specific words together, whatever they are:
+    someone who states the actual change ("wrong status when two events have the same time") knows
+    it, while naming today's functions gives at most one or two of those words.
+    """
+    groups = _term_groups(_subject_terms(c, name_terms | visible), skip)
+    own = [t for t in _subject_terms(c, name_terms, body=False) if textutil.fuzzy_member(t, skip) is None][:5]
+    if len(own) >= 3:
+        for combo in itertools.combinations(own, 3):
+            if list(combo) not in groups:
+                groups.append(list(combo))
+    return groups
+
+
+def _subject_fact_text(c: Commit, name_terms: Set[str], skip: Set[str], head: str) -> str:
+    """'<head>: <subject>' normally; when the question itself already states the subject (a resume
+    claim repeated in the question), the fact asks for what lies beyond it instead."""
+    own = [t for t in _subject_terms(c, name_terms, body=False) if textutil.fuzzy_member(t, skip) is None]
+    if len(own) >= 3:
+        return "%s: %s" % (head, one_line(c.subject, 120))
+    return "how the problem showed up and what was behind it (beyond what the question already says)"
+
+
+def _subject_terms(c: Commit, exclude: Set[str], body: bool = True) -> List[str]:
+    text = c.subject + (" " + (c.body or "")[:200] if body else "")
     out = []
     for t in unique(terms(text)):
         if t in exclude or t in _WEAK or t in _FIX_WORDS or t in _CHANGE_WORDS or t in textutil.GENERIC_TERMS \
@@ -2702,13 +2728,16 @@ _NOT_CODE = re.compile(r"(\.(md|markdown|rst|txt|json|ya?ml|toml|ini|cfg|lock|cs
 
 
 def _main_path(q: Question) -> Optional[str]:
-    """The first code file the question points to (never a README, document or config file)."""
+    """The first code file the question points to: never a README, document or config file, and a
+    test file only when nothing else is cited."""
     items = list(q.evidence) + [item for fact in q.facts for item in fact.evidence]
-    for item in items:
-        path = item.get("path") if item.get("type") == "code" else None
-        if path and not _NOT_CODE.search(path):
+    paths = [item.get("path") for item in items if item.get("type") == "code" and item.get("path")]
+    paths = [p for p in paths if not _NOT_CODE.search(p)]
+    for path in paths:
+        if not re.search(r"(^|/)(tests?|spec|__tests__)(/|$)|(^|[/_.])test[s_.]|_test\.|\.test\.|\.spec\.|Test\.",
+                         path):
             return path
-    return None
+    return paths[0] if paths else None
 
 
 def _followup(prep: Prep, state: InterviewState, j: Judgement) -> Optional[Question]:
@@ -2739,7 +2768,10 @@ def _followup(prep: Prep, state: InterviewState, j: Judgement) -> Optional[Quest
             if fact.probe:
                 candidates.append(("fact-" + fact.id.rsplit("#", 1)[-1], fact.probe, missed[index:] + missed[:index],
                                    []))
-        candidates.append(("deeper", deeper, missed, []))
+        # A generic "point to the function" probe does not help an ownership question: when every
+        # fact probe of a history question has been asked, the interview moves on instead.
+        if _root_kind_of(prep, state, q) not in _HISTORY_KINDS:
+            candidates.append(("deeper", deeper, missed, []))
     used = set(state.used or [])
     for anchor, text, facts, items in candidates:
         fid = "%s:followup:%s" % (root, _anchor(anchor))
@@ -2762,6 +2794,15 @@ def _followup(prep: Prep, state: InterviewState, j: Judgement) -> Optional[Quest
                         requirement_id=q.requirement_id, priority=q.priority, parent_id=root,
                         forbidden_terms=list(q.forbidden_terms))
     return None
+
+
+def _root_kind_of(prep: Prep, state: InterviewState, q: Question) -> str:
+    """The kind of the question a follow-up chain started from."""
+    root = _root_id(prep, state, q)
+    for candidate in (prep.bank or []):
+        if candidate.id == root:
+            return candidate.kind
+    return q.kind
 
 
 def _contradiction_text(j: Judgement) -> Tuple[str, List[Dict[str, Any]]]:

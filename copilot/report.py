@@ -675,6 +675,7 @@ class _Fit(_Level):
 
 _CONCEPT_RULES: Dict[str, Callable[[_Turn], bool]] = {
     "version_control": lambda t: t.kind in OWNERSHIP_HISTORY_KINDS,
+    "debugging": lambda t: t.kind == "history_fix",
     "design_reasoning": lambda t: t.area == "design_reasoning",
     "programming": lambda t: t.area == "understanding",
     "testing": lambda t: t.about_tests,
