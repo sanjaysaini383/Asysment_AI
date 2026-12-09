@@ -86,15 +86,17 @@ _BINARY_EXTS = frozenset("""
 .pyd .whl .egg .mp3 .mp4 .m4a .wav .ogg .oga .flac .aac .avi .mov .mkv .webm .wmv .flv .ttf .otf .woff
 .woff2 .eot .sqlite .sqlite3 .db .parquet .feather .arrow .avro .orc .npy .npz .pkl .pickle .h5 .hdf5
 .onnx .pt .pth .ckpt .safetensors .tflite .xlsx .xls .docx .doc .pptx .ppt .odt .ods .odp .key .numbers
-.pages .iso .dmg .deb .rpm .apk .aab .ipa .swf .blend .fbx .glb .3ds .dat .keystore .jks .p12
+.pages .iso .dmg .deb .rpm .apk .aab .ipa .swf .blend .fbx .glb .3ds .dat .keystore .jks .p12 .nupkg .gem
+.snk .pfx .rlib .crate
 """.split())
 
 _VENDOR_DIRS_ANY = frozenset("""node_modules bower_components jspm_packages vendor vendors third_party
 thirdparty third-party 3rdparty site-packages .venv venv __pycache__ .tox .eggs .git""".split())
-_VENDOR_DIRS_TOP = frozenset("dist build out target".split())
+_VENDOR_DIRS_TOP = frozenset("dist build out target obj .build pods carthage".split())
 _VENDOR_SUFFIXES = (".min.js", ".min.mjs", ".min.css", "-min.js", ".bundle.js", ".js.map", ".css.map")
 
-_TEST_DIRS = frozenset("test tests __tests__ __test__ spec specs e2e".split())
+_TEST_DIRS = frozenset("test tests __tests__ __test__ spec specs e2e unittest unittests integrationtests".split())
+_TEST_DIR_SUFFIXES = (".tests", ".test", "_tests", "_test", "-tests", "-test")   # C# "App.Tests", "unit_tests"
 _DATA_DIRS = frozenset("""data datasets dataset fixtures fixture samples sample testdata test_data
 test-data seed seeds examples example""".split())
 _DOC_DIRS = frozenset("doc docs documentation wiki".split())
@@ -110,7 +112,8 @@ _ASSET_EXTS = frozenset((".svg",))
 _MANIFEST_NAMES = frozenset("""package.json pyproject.toml setup.py setup.cfg pipfile environment.yml pom.xml
 build.gradle build.gradle.kts settings.gradle settings.gradle.kts go.mod cargo.toml cmakelists.txt makefile
 gnumakefile dockerfile gemfile composer.json package.swift meson.build deno.json build.sbt mix.exs
-pubspec.yaml""".split())
+pubspec.yaml environment.yaml libs.versions.toml""".split())
+_MANIFEST_SUFFIXES = (".csproj", ".fsproj", ".vbproj", ".gemspec", ".podspec")
 _CONFIG_NAMES = frozenset("""package-lock.json yarn.lock pnpm-lock.yaml npm-shrinkwrap.json poetry.lock
 pipfile.lock cargo.lock gemfile.lock composer.lock go.sum tsconfig.json jsconfig.json .gitignore
 .gitattributes .gitmodules .dockerignore .editorconfig .npmrc .nvmrc .npmignore .babelrc .eslintignore
@@ -124,13 +127,18 @@ _CONFIG_PREFIXES = (".eslintrc", ".prettierrc", ".stylelintrc", "docker-compose"
 _CONFIG_DIRS = frozenset(".github .circleci .gitlab .devcontainer .vscode .idea".split())
 _REQUIREMENTS = re.compile(r"^(?:[\w.-]*requirements[\w.-]*|constraints[\w.-]*)\.(?:txt|in)$")
 _TEST_NAME = re.compile(
-    r"^(?:test_.+\.(?:py|c|cc|cpp|cxx|rb|sh)"
-    r"|.+_tests?\.(?:py|go|c|cc|cpp|cxx|rb|sh|js|ts)"
+    r"^(?:test_.+\.(?:py|c|cc|cpp|cxx|rb|sh|rs|php|go)"
+    r"|.+_tests?\.(?:py|go|c|cc|cpp|cxx|rb|sh|js|ts|rs|php|kt|swift|cs|java)"
     r"|.+\.(?:test|spec)\.[cm]?[jt]sx?"
-    r"|.+(?:Test|Tests|TestCase|IT)\.(?:java|kt|cs|php|swift)"
-    r"|Test[A-Z]\w*\.(?:java|kt|cs)"
-    r"|.+_spec\.rb|.+_unittest\.(?:cc|cpp)|conftest\.py|tests\.py|.+\.bats)$")
+    r"|.+(?:Test|Tests|TestCase|IT|Spec|Specs)\.(?:java|kt|cs|php|swift|scala|groovy|vb)"
+    r"|Test[A-Z]\w*\.(?:java|kt|cs|php)"
+    r"|.+_spec\.rb|.+_unittest\.(?:cc|cpp)|conftest\.py|tests?\.(?:py|rs|c|cc|cpp|rb|go)|.+\.bats)$")
 _ENTRY_STEMS = frozenset("server app main index cli".split())
+# File names that mark the program start at any depth (a C# Program.cs in src/App/, Sources/App/main.swift,
+# cmd/tool/main.go), per language.
+_DEEP_ENTRY_STEMS = {"program": ("csharp",), "main": ("go", "swift", "rust", "csharp", "c", "cpp", "kotlin", "java",
+                                                       "python"), "__main__": ("python",)}
+_BIN_DIRS = frozenset("bin exe cmd scripts".split())   # bin/<tool> (Ruby, PHP, shell), cmd/<tool>/main.go
 
 _PY_STDLIB = frozenset("""
 __future__ __main__ _thread _io _ast _collections_abc _weakref abc aifc argparse array ast asynchat
@@ -188,6 +196,25 @@ immintrin.h emmintrin.h xmmintrin.h x86intrin.h arm_neon.h
 _SYSTEM_HEADER_DIRS = ("sys/", "linux/", "asm/", "bits/", "netinet/", "arpa/", "net/", "mach/")
 _JAVA_STD_PREFIXES = ("java.", "javax.", "jdk.", "sun.", "com.sun.", "org.w3c.", "org.xml.sax",
                       "org.ietf.", "org.omg.", "kotlin.")
+_CS_STD_PREFIXES = ("System", "Microsoft.CSharp", "Microsoft.VisualBasic", "Microsoft.Win32", "Windows")
+_RUST_STD = frozenset("std core alloc proc_macro test".split())
+_RUST_SKIP = frozenset("crate self super".split())
+_RUBY_STDLIB = frozenset("""
+abbrev base64 benchmark bigdecimal bundler cgi coverage csv date dbm debug delegate did_you_mean digest drb
+english erb etc expect fcntl fiddle fileutils find forwardable gdbm getoptlong io ipaddr irb json logger
+matrix minitest monitor mutex_m net nkf objspace observer open-uri open3 openssl optparse ostruct pathname
+pp prettyprint prime pstore psych pty racc rake rdoc readline reline resolv rexml rinda ripper rss
+rubygems securerandom set shellwords singleton socket stringio strscan syslog tempfile test time timeout
+tmpdir tracer tsort un unicode_normalize uri weakref webrick yaml zlib English
+""".split())
+_SWIFT_STD = frozenset("""
+Swift Foundation Dispatch Darwin Glibc Musl WinSDK Combine SwiftUI UIKit AppKit Cocoa XCTest Testing os OSLog
+CoreData CoreGraphics CoreFoundation CoreLocation CoreImage CoreText CoreMedia CoreBluetooth CoreML Metal
+MetalKit QuartzCore AVFoundation AVKit WebKit MapKit Network Security CryptoKit CloudKit StoreKit HealthKit
+HomeKit GameKit GameplayKit SpriteKit SceneKit RealityKit ARKit Vision Speech Contacts EventKit Photos
+PhotosUI UserNotifications Intents WidgetKit Observation RegexBuilder ObjectiveC Accelerate Compression
+Charts SwiftData TabularData Synchronization Distributed _Concurrency FoundationNetworking FoundationXML
+""".split())
 
 # =================================================================================== small helpers
 
@@ -445,13 +472,14 @@ def _is_manifest(path: str) -> bool:
         return False
     parts = path.split("/")
     lower = parts[-1].lower()
-    if lower in _MANIFEST_NAMES or lower.endswith(".csproj") or _REQUIREMENTS.match(lower):
+    if lower in _MANIFEST_NAMES or lower.endswith(_MANIFEST_SUFFIXES) or _REQUIREMENTS.match(lower):
         return True
     return len(parts) > 1 and parts[-2].lower() == "requirements" and lower.endswith(".txt")
 
 
 def _is_config_name(lower: str, dirs: List[str]) -> bool:
-    if lower in _CONFIG_NAMES or lower in _MANIFEST_NAMES or _REQUIREMENTS.match(lower):
+    if lower in _CONFIG_NAMES or lower in _MANIFEST_NAMES or lower.endswith(_MANIFEST_SUFFIXES) \
+            or _REQUIREMENTS.match(lower):
         return True
     if dirs and dirs[-1] == "requirements" and lower.endswith(".txt"):
         return True
@@ -488,7 +516,7 @@ def _classify(path: str, binary: bool, language: str, data: Optional[bytes] = No
     stem = lower[:len(lower) - len(ext)] if ext else lower
     if _vendored(path) or (language in ("javascript", "typescript", "css") and _looks_minified(data)):
         return "other"
-    in_test = any(d in _TEST_DIRS for d in dirs)
+    in_test = any(d in _TEST_DIRS or d.endswith(_TEST_DIR_SUFFIXES) for d in dirs)
     in_data = any(d in _DATA_DIRS for d in dirs)
     if binary:
         return "data" if (ext in _DATA_EXTS or in_data) else "other"
@@ -1159,6 +1187,8 @@ def _symbols_for(src: _Src) -> List[_Sym]:
         return _c_symbols(src)
     if lang in _KW_SPECS:
         return _kw_symbols(src)
+    if lang == "ruby":
+        return _ruby_symbols(src)
     return []
 
 
@@ -2192,7 +2222,12 @@ def _kw_symbols(src: _Src) -> List[_Sym]:
             kind, container = "method", top[1]
         else:
             kind, container = "function", container_of(stack)
-        annotated = lang == "rust" and bool(_RUST_TEST_ATTR.search(code, _boundary(code, m.start()), m.start()))
+        if lang == "rust":
+            annotated = bool(_RUST_TEST_ATTR.search(code, _boundary(code, m.start()), m.start()))
+        elif lang == "kotlin":
+            annotated = bool(_JAVA_TEST_ANNOT.search(code, _boundary(code, m.start()), m.start()))
+        else:
+            annotated = False
         decl = _skip_ws(code, m.start())
         if body >= 0:
             scope[body] = ("func", None)
@@ -2206,9 +2241,113 @@ def _kw_symbols(src: _Src) -> List[_Sym]:
     return out
 
 
+# --------------------------------------------------------------------------------------------- ruby
+
+_RB_DEF = re.compile(
+    r"(?m)^[ \t]*(?:(?:private|protected|public|module_function|private_class_method)[ \t]+)?"
+    r"(?:(?P<kw>def)[ \t]+(?:self\.)?(?P<name>[A-Za-z_]\w*[?!=]?)"
+    r"|(?P<tkw>class|module)[ \t]+(?P<tname>(?:[A-Z]\w*::)*[A-Z]\w*)"
+    r"|(?P<sclass>class[ \t]*<<[ \t]*self(?!\w)))")
+_RB_END = re.compile(r"^[ \t]*end(?![\w?!])")
+_RB_CONTINUES = re.compile(r"^[ \t]*(?:rescue|ensure|else|elsif|when|in)(?![\w?!])")
+_RB_ENDLESS = re.compile(r"^[ \t]*(?:\([^)\n]*\))?[ \t]*=(?!=|~)")
+_RB_ONE_LINE = re.compile(r"(?:^|[;\s])end[ \t]*(?:#.*)?$")
+_RB_TEST = re.compile(r"(?m)^[ \t]*(?:it|specify|test|scenario|example)[ \t]*\(?[ \t]*(['\"])"
+                      r"((?:[^'\"\\\n]|\\.){1,200})\1")
+
+
+def _rb_block_end(src: _Src, i: int, indent: int) -> int:
+    """1-based last line of the block whose header is line index `i`: the `end` at the same indent."""
+    lines, raw, n = src.code_lines(), src.lines, src.n
+    last = i
+    j = i + 1
+    while j < n and j < len(lines):
+        s = lines[j].strip()
+        if s:
+            ind = _indent(raw[j])
+            if ind < indent:
+                return last + 1
+            if ind == indent:
+                if _RB_END.match(lines[j]):
+                    return j + 1
+                if not _RB_CONTINUES.match(lines[j]):
+                    return last + 1
+            last = j
+        j += 1
+    return last + 1
+
+
+def _ruby_symbols(src: _Src) -> List[_Sym]:
+    """Ruby definitions (`def`, `class`, `module`), their bodies delimited by the `end` at the same
+    indent, plus `it "..."` examples of test files (counted as test cases)."""
+    code = src.code or ""
+    lines = src.code_lines()
+    n = min(src.n, len(lines))
+    out: List[_Sym] = []
+    stack: List[list] = []   # [indent, kind, name, end_line]
+
+    def parent_container() -> Optional[str]:
+        return next((s[2] for s in reversed(stack) if s[1] == "class" and s[2]), None)
+
+    for m in _RB_DEF.finditer(code):
+        i = src.line_of(m.start()) - 1
+        if i >= n:
+            continue
+        indent = _indent(src.lines[i])
+        line_start = src.starts[i]
+        line_code = lines[i]
+        while stack and (stack[-1][3] < i + 1 or stack[-1][0] >= indent):
+            stack.pop()
+        if m.group("sclass"):
+            end_line = _rb_block_end(src, i, indent)
+            stack.append([indent, "sclass", parent_container(), end_line])
+            continue
+        kw = m.group("kw") or m.group("tkw")
+        name = m.group("name") or m.group("tname")
+        name_pos = m.start("name") if m.group("name") else m.start("tname")
+        if "::" in name:
+            name = name.rsplit("::", 1)[-1]
+        rest = line_code[m.end() - line_start:]
+        if kw == "def" and _RB_ENDLESS.match(rest):
+            end_line = i + 1
+        elif _RB_ONE_LINE.search(line_code) and (kw != "def" or ";" in line_code or " end" in line_code):
+            end_line = i + 1
+        else:
+            end_line = _rb_block_end(src, i, indent)
+        if kw == "def":
+            kind = "method" if stack else "function"
+            container = parent_container()
+        else:
+            kind, container = "class", parent_container()
+        decl = _skip_ws(code, line_start)
+        sig_end = line_start + len(line_code)
+        last = min(end_line, n) - 1
+        body_start = min(sig_end + 1, len(code))
+        body_end = src.starts[last] + len(lines[last]) if last < len(lines) else len(code)
+        out.append(_Sym(name, kind, i + 1, end_line, _signature(src, decl, sig_end), container, name_pos,
+                        body_start, body_end))
+        stack.append([indent, "class" if kw != "def" else "func", name if kw != "def" else None, end_line])
+    if src.is_test:
+        text = src.text
+        for m in _RB_TEST.finditer(text):
+            if code[m.start():m.start(1)] != text[m.start():m.start(1)]:
+                continue   # inside a comment or a string
+            i = src.line_of(m.start()) - 1
+            if i >= n:
+                continue
+            end_line = _rb_block_end(src, i, _indent(src.lines[i]))
+            decl = _skip_ws(code, src.starts[i])
+            out.append(_Sym(_test_name(m.group(2)), "function", i + 1, end_line, _signature(src, decl, m.end()),
+                            None, -1, m.end(), src.starts[end_line - 1] + len(lines[end_line - 1]) if end_line - 1
+                            < len(lines) else len(code), test_case=True))
+    out.sort(key=lambda s: (s.start_line, -s.end_line, s.name))
+    return out
+
+
 # ------------------------------------------------------------------------------------ symbol assembly
 
 _CALL = re.compile(r"(?<![\w$])([A-Za-z_$][\w$]*)\s*\(")
+_RB_CALL = re.compile(r"\.([A-Za-z_]\w*[?!]?)")
 _NAME_RUN = re.compile(r"[\w$~:]+")
 
 
@@ -2263,6 +2402,8 @@ def _assemble_symbols(srcs: List[_Src], found: Dict[str, List[_Sym]]) -> Tuple[L
                 direct.append(set())
                 continue
             calls = {x for x in _CALL.findall(call_code, s.body_start, s.body_end + 1) if x in names}
+            if src.lang == "ruby":   # Ruby calls methods without parentheses: `store.save`
+                calls |= {x for x in _RB_CALL.findall(call_code, s.body_start, s.body_end + 1) if x in names}
             if names.get(s.name, 0) <= 1:
                 calls.discard(s.name)
             direct.append(calls)
@@ -2403,8 +2544,11 @@ def _is_literal(value: str, lang: str, nested: bool = False) -> bool:
 _CONST_HINTS = {
     "javascript": ("const", "static"), "typescript": ("const", "static"), "java": ("final",),
     "csharp": ("const", "readonly"), "c": ("const", "#"), "cpp": ("const", "#"), "go": ("const", ")"),
-    "rust": ("const", "static"), "kotlin": ("const",), "php": ("const",),
+    "rust": ("const", "static"), "kotlin": ("const",), "php": ("const",), "swift": ("let",),
 }
+_RB_CONST = re.compile(r"^[ \t]*([A-Z][A-Z0-9_]*)[ \t]*=(?![=~])[ \t]*(\S.*)$")
+_SWIFT_CONST = re.compile(r"^[ \t]*((?:(?:public|private|internal|fileprivate|open|static|final|nonisolated|package)"
+                          r"[ \t]+)*)let[ \t]+([A-Za-z_]\w*)[ \t]*(?::[^=\n]+)?=(?!=)[ \t]*(\S.*)$")
 
 
 def _code_end(code_line: str) -> int:
@@ -2494,6 +2638,25 @@ def _file_constants(src: _Src) -> List[Tuple[str, str, int]]:
                 value = raw[m.start(2):m.end(2) if lang != "kotlin" else _code_end(cl)].strip()
                 if _is_literal(value, lang):
                     out.append((m.group(1), value, i + 1))
+        elif lang == "ruby":
+            head = cl.lstrip()[:1]
+            if not ("A" <= head <= "Z"):
+                continue
+            m = _RB_CONST.match(cl)
+            if not m or len(m.group(1)) < 2:
+                continue
+            value = raw[m.start(2):_code_end(cl)].strip()
+            if value.endswith(".freeze"):
+                value = value[:-7].strip()
+            if _is_literal(value, lang):
+                out.append((m.group(1), value, i + 1))
+        elif lang == "swift":
+            m = _SWIFT_CONST.match(cl)
+            if not m or ("static" not in m.group(1).split() and _indent(raw) > 0):
+                continue   # a top-level `let` or a `static let`; a stored property with a default is not a constant
+            value = raw[m.start(3):_code_end(cl)].strip()
+            if _is_literal(value, lang):
+                out.append((m.group(2), value, i + 1))
     return out
 
 
@@ -2740,6 +2903,7 @@ class _Deps(object):
         self.scripts: List[Tuple[str, str]] = []    # (manifest path, "module:attr") console scripts
         self.js_entries: List[str] = []             # entry files named by package.json
         self.go_module: Optional[str] = None
+        self.local_names: Set[str] = set()          # crate, gem, target and namespace names of the repo itself
 
     def add(self, name: str, source: str, stdlib: bool, path: str, line: int) -> None:
         name = (name or "").strip()
@@ -2755,8 +2919,13 @@ class _Deps(object):
         item[2].add((path, line))
 
     def result(self) -> List[Dependency]:
+        """One Dependency per name; the repository's own crates, gems, targets and namespaces (a
+        second gemspec depending on the main gem, a workspace member depending on a sibling) are
+        not dependencies."""
+        local = self.local_names | {n.replace("-", "_") for n in self.local_names}
         return [Dependency(name=name, source=v[0], stdlib=v[1], sites=sorted(v[2])[:5])
-                for name, v in sorted(self.items.items())]
+                for name, v in sorted(self.items.items())
+                if name not in local and name.replace("-", "_") not in local]
 
 
 def _py_norm(name: str) -> str:
@@ -2842,6 +3011,13 @@ def _parse_manifest(src: _Src, deps: _Deps) -> None:
             return
         sections = ("dependencies", "devDependencies", "peerDependencies", "optionalDependencies") \
             if lower == "package.json" else ("require", "require-dev")
+        if lower == "composer.json":
+            for section in ("autoload", "autoload-dev"):
+                block = data.get(section)
+                if isinstance(block, dict):
+                    for mapping in block.values():
+                        if isinstance(mapping, dict):
+                            deps.local_names.update(k.strip("\\").split("\\")[0] for k in mapping if isinstance(k, str))
         for section in sections:
             block = data.get(section)
             if not isinstance(block, dict):
@@ -2870,6 +3046,10 @@ def _parse_manifest(src: _Src, deps: _Deps) -> None:
                 joined = posixpath.normpath(posixpath.join(base, target))
                 if not joined.startswith(".."):
                     deps.js_entries.append(joined)
+        return
+    if lower == "cmakelists.txt":
+        for m in re.finditer(r"(?im)^[ \t]*(?:find_package|FetchContent_Declare)\s*\(\s*([A-Za-z0-9_.+-]+)", src.text):
+            deps.add(m.group(1), "manifest", False, path, src.line_of(m.start(1)))
         return
     if _REQUIREMENTS.match(lower) or lower.endswith(".txt"):
         for i, line in enumerate(lines):
@@ -2903,12 +3083,63 @@ def _parse_manifest(src: _Src, deps: _Deps) -> None:
         return
     if lower == "cargo.toml":
         for i, line in enumerate(lines):
-            h = re.match(r"^\s*\[\s*(?:target\.[^\]]*\.)?(?:dev-|build-)?dependencies\.([A-Za-z0-9_-]+)\s*\]", line)
+            h = re.match(r"^\s*\[\s*(?:workspace\.|target\.[^\]]*\.)?(?:dev-|build-)?dependencies\.([A-Za-z0-9_-]+)\s*\]",
+                         line)
             if h:
                 deps.add(h.group(1), "manifest", False, path, i + 1)
-        for section, key, _rest, i in _toml_sections(lines):
-            if re.match(r"^(?:target\..*\.)?(?:dev-|build-)?dependencies$", section):
+        for section, key, rest, i in _toml_sections(lines):
+            if re.match(r"^(?:workspace\.|target\..*\.)?(?:dev-|build-)?dependencies$", section):
                 deps.add(key, "manifest", False, path, i + 1)
+            elif section in ("package", "lib", "workspace.package") and key == "name":
+                crate = rest.split("#")[0].strip().strip("\"'")
+                if crate:
+                    deps.local_names.add(crate.replace("-", "_"))
+        return
+    if lower == "package.swift":
+        for m in re.finditer(r"\.package\s*\(\s*(?:name\s*:\s*\"([^\"]+)\"\s*,\s*)?url\s*:\s*\"([^\"]+)\"", src.text):
+            name = m.group(1) or m.group(2).rstrip("/").rsplit("/", 1)[-1]
+            if name.endswith(".git"):
+                name = name[:-4]
+            deps.add(name, "manifest", False, path, src.line_of(m.start()))
+        for m in re.finditer(r"\.(?:target|executableTarget|testTarget|macro|plugin|systemLibrary)\s*\(\s*name\s*:\s*"
+                             r"\"([^\"]+)\"", src.text):
+            deps.local_names.add(m.group(1))
+        for m in re.finditer(r"^\s*name\s*:\s*\"([^\"]+)\"", src.text, re.M):
+            deps.local_names.add(m.group(1))
+        return
+    if lower.endswith((".gemspec", ".podspec")):
+        for i, line in enumerate(lines):
+            m = re.search(r"""\.(?:add_(?:runtime_|development_)?dependency|dependency)\s*\(?\s*['"]([^'"]+)['"]""", line)
+            if m:
+                deps.add(m.group(1), "manifest", False, path, i + 1)
+            nm = re.search(r"""\.name\s*=\s*['"]([^'"]+)['"]""", line)
+            if nm:
+                deps.local_names.add(nm.group(1))
+        return
+    if lower == "libs.versions.toml":
+        for section, _key, rest, i in _toml_sections(lines):
+            if section != "libraries":
+                continue
+            m = re.search(r"""module\s*=\s*["'][^"':]+:([^"']+)["']""", rest) or \
+                re.search(r"""\bname\s*=\s*["']([^"']+)["']""", rest)
+            if m:
+                deps.add(m.group(1), "manifest", False, path, i + 1)
+        return
+    if lower in ("environment.yml", "environment.yaml"):
+        in_deps = False
+        for i, line in enumerate(lines):
+            s = line.rstrip()
+            if re.match(r"^dependencies\s*:", s):
+                in_deps = True
+                continue
+            if not in_deps:
+                continue
+            if s and not s.startswith((" ", "\t", "-")):
+                in_deps = False
+                continue
+            m = re.match(r"^\s*-\s*([A-Za-z0-9][A-Za-z0-9._-]*)", s)
+            if m and m.group(1).lower() not in ("pip", "python"):
+                deps.add(_py_norm(m.group(1)), "manifest", False, path, i + 1)
         return
     if lower == "setup.py":
         _parse_setup_py(src, deps)
@@ -2981,10 +3212,6 @@ def _parse_manifest(src: _Src, deps: _Deps) -> None:
             if m:
                 deps.add(m.group(1), "manifest", False, path, i + 1)
         return
-    if lower == "cmakelists.txt":
-        for m in re.finditer(r"(?im)^[ \t]*(?:find_package|FetchContent_Declare)\s*\(\s*([A-Za-z0-9_.+-]+)", src.text):
-            deps.add(m.group(1), "manifest", False, path, src.line_of(m.start(1)))
-        return
     if lower == "gemfile":
         for i, line in enumerate(lines):
             m = re.match(r"""^\s*gem\s+['"]([^'"]+)['"]""", line)
@@ -3018,8 +3245,18 @@ _PY_IMPORT = re.compile(r"^[ \t]*import[ \t]+([^;]+)")
 _PY_FROM = re.compile(r"^[ \t]*from[ \t]+(\.*)([A-Za-z_][\w.]*)?[ \t]+import\b")
 _JS_IMPORT_FROM = re.compile(r"(?<![\w$.])(?:from|import)[ \t]*(['\"])([^'\"\n]+)\1")
 _JS_IMPORT_CALL = re.compile(r"(?<![\w$.])(?:require|import)[ \t]*\([ \t]*(['\"])([^'\"\n]+)\1[ \t]*\)")
-_JAVA_IMPORT = re.compile(r"(?m)^[ \t]*import[ \t]+(static[ \t]+)?([\w$.]+?)(\.\*)?[ \t]*;")
+# Java ends an import with ';'; Kotlin does not and may alias it ("import a.b.C as D").
+_JAVA_IMPORT = re.compile(r"(?m)^[ \t]*import[ \t]+(static[ \t]+)?([\w$.]+?)(\.\*)?(?:[ \t]+as[ \t]+\w+)?[ \t]*;?[ \t]*$")
 _JAVA_PACKAGE = re.compile(r"(?m)^[ \t]*package[ \t]+([\w$.]+)[ \t]*;?")
+_RUST_USE = re.compile(r"(?m)^[ \t]*(?:pub(?:\([^)]*\))?[ \t]+)?(?:use|extern[ \t]+crate)[ \t]+(?:::)?([A-Za-z_]\w*)")
+_CS_USING = re.compile(r"(?m)^[ \t]*(?:global[ \t]+)?using[ \t]+(?:static[ \t]+)?(?:[A-Za-z_]\w*[ \t]*=[ \t]*)?"
+                       r"([A-Za-z_][\w.]*)[ \t]*;")
+_CS_NAMESPACE_DECL = re.compile(r"(?m)^[ \t]*namespace[ \t]+([A-Za-z_][\w.]*)")
+_RB_REQUIRE = re.compile(r"(?m)^[ \t]*(require|require_relative|load)[ \t]*\(?[ \t]*(['\"])([^'\"\n]+)\2")
+_PHP_USE = re.compile(r"(?m)^[ \t]*use[ \t]+(?:(?:function|const)[ \t]+)?\\?([A-Za-z_]\w*)((?:\\[A-Za-z_]\w*)*)")
+_PHP_NAMESPACE = re.compile(r"(?m)^[ \t]*namespace[ \t]+\\?([A-Za-z_]\w*)")
+_SWIFT_IMPORT = re.compile(r"(?m)^[ \t]*(?:@testable[ \t]+|@_exported[ \t]+|@preconcurrency[ \t]+)*import[ \t]+"
+                           r"(?:(?:class|struct|enum|protocol|typealias|func|var|let)[ \t]+)?([A-Za-z_]\w*)")
 _C_INCLUDE = re.compile(r"(?m)^[ \t]*(#)[ \t]*include[ \t]*([<\"])([^>\"\n]+)[>\"]")
 _GO_IMPORT_LINE = re.compile(r"^[ \t]*(?:import[ \t]+)?(?:[\w.]+[ \t]+)?\"([^\"\n]+)\"")
 
@@ -3076,6 +3313,8 @@ def _js_imports(src: _Src, deps: _Deps, local_dirs: Set[str]) -> None:
 def _java_imports(src: _Src, deps: _Deps, local_packages: Set[str]) -> None:
     for m in _JAVA_IMPORT.finditer(src.code or ""):
         segments = m.group(2).split(".")
+        if src.lang == "kotlin" and not m.group(3) and len(segments) > 1:
+            segments = segments[:-1]   # the imported element may be a lower-case function or property
         package: List[str] = []
         for seg in segments:
             if seg[:1].isupper():
@@ -3141,7 +3380,8 @@ def _go_imports(src: _Src, deps: _Deps) -> None:
 
 class _ImportContext(object):
     """What decides whether an import names the repository itself: its own modules, top-level
-    folders, file path suffixes (C includes) and declared Java/Kotlin packages."""
+    folders, file path suffixes (C includes), declared Java/Kotlin packages, C# and PHP namespaces,
+    Rust modules, Ruby library files and Swift targets."""
 
     def __init__(self, files: List[FileInfo]):
         paths = [f.path for f in files]
@@ -3159,20 +3399,113 @@ class _ImportContext(object):
             for k in range(len(parts)):
                 self.suffixes.add("/".join(parts[k:]))
         self.java_packages: Set[str] = set()   # filled while the files are read
+        self.cs_namespaces: Set[str] = set()   # idem
+        self.php_namespaces: Set[str] = set()  # idem (top segment)
+        self.rust_local: Set[str] = set()      # src/<mod>.rs, src/<mod>/mod.rs, crate names
+        self.ruby_local: Set[str] = set()      # lib/<name>.rb, lib/<name>/
+        self.swift_local: Set[str] = set()     # Sources/<Target>, Tests/<Target>, target names
+        for p in paths:
+            parts = p.split("/")
+            if p.endswith(".rs"):
+                stem = parts[-1][:-3]
+                self.rust_local.add(stem)
+                self.rust_local.update(parts[:-1])
+            elif p.endswith(".rb") and parts[0] == "lib" and len(parts) >= 2:
+                self.ruby_local.add(parts[1][:-3] if len(parts) == 2 else parts[1])
+            elif parts[0] in ("Sources", "Tests", "Source") and len(parts) >= 3:
+                self.swift_local.add(parts[1])
+        self.rust_local -= {"main", "lib", "mod"}
 
 
 def _file_imports(src: _Src, deps: _Deps, ctx: _ImportContext) -> None:
-    """Imports of one code or test file (Java and Kotlin imports wait for every declared package)."""
+    """Imports of one code or test file (Java, Kotlin, C# and PHP imports wait for every declared
+    package or namespace, see _late_imports)."""
     if src.lang == "python":
         _py_imports(src, deps, ctx.py_local)
     elif src.lang in ("javascript", "typescript"):
         _js_imports(src, deps, ctx.local_dirs)
     elif src.lang in ("java", "kotlin"):
         ctx.java_packages.update(m.group(1) for m in _JAVA_PACKAGE.finditer(src.code or ""))
+    elif src.lang == "csharp":
+        ctx.cs_namespaces.update(m.group(1) for m in _CS_NAMESPACE_DECL.finditer(src.code or ""))
+    elif src.lang == "php":
+        ctx.php_namespaces.update(m.group(1) for m in _PHP_NAMESPACE.finditer(src.code or ""))
     elif src.lang in ("c", "cpp"):
         _c_includes(src, deps, ctx.suffixes)
     elif src.lang == "go":
         _go_imports(src, deps)
+    elif src.lang == "rust":
+        _rust_imports(src, deps, ctx.rust_local | deps.local_names)
+    elif src.lang == "ruby":
+        _ruby_imports(src, deps, ctx.ruby_local | deps.local_names)
+    elif src.lang == "swift":
+        _swift_imports(src, deps, ctx.swift_local | deps.local_names)
+
+
+def _late_imports(src: _Src, deps: _Deps, ctx: _ImportContext) -> None:
+    """Imports that need every declared package or namespace of the repository first."""
+    if src.lang in ("java", "kotlin"):
+        _java_imports(src, deps, ctx.java_packages)
+    elif src.lang == "csharp":
+        _cs_imports(src, deps, ctx.cs_namespaces | deps.local_names)
+    elif src.lang == "php":
+        _php_imports(src, deps, ctx.php_namespaces | deps.local_names)
+
+
+def _rust_imports(src: _Src, deps: _Deps, local: Set[str]) -> None:
+    for m in _RUST_USE.finditer(src.code or ""):
+        name = m.group(1)
+        if name in _RUST_SKIP or name in local:
+            continue
+        hyphenated = name.replace("_", "-")   # Cargo.toml says "doc-comment", the code says doc_comment
+        if hyphenated != name and hyphenated in deps.items:
+            name = hyphenated
+        deps.add(name, "import", name in _RUST_STD, src.path, src.line_of(m.start(1)))
+
+
+def _cs_imports(src: _Src, deps: _Deps, local: Set[str]) -> None:
+    for m in _CS_USING.finditer(src.code or ""):
+        name = m.group(1)
+        if name in local or any(name.startswith(p + ".") or p.startswith(name + ".") for p in local):
+            continue
+        std = name == "System" or name.startswith(tuple(p + "." for p in _CS_STD_PREFIXES)) or \
+            name in _CS_STD_PREFIXES
+        deps.add(name, "import", std, src.path, src.line_of(m.start(1)))
+
+
+def _ruby_imports(src: _Src, deps: _Deps, local: Set[str]) -> None:
+    text, code = src.text, src.code or ""
+    for m in _RB_REQUIRE.finditer(text):
+        if code[m.start(1):m.end(1)] != m.group(1) or code[m.start(2)] != m.group(2):
+            continue   # inside a comment or a string
+        if m.group(1) != "require":
+            continue   # require_relative and load name files of the repository
+        spec = m.group(3).strip()
+        if not spec or spec.startswith((".", "/")):
+            continue
+        name = spec.split("/")[0]
+        if name in local:
+            continue
+        deps.add(name, "import", name in _RUBY_STDLIB, src.path, src.line_of(m.start(3)))
+
+
+def _php_imports(src: _Src, deps: _Deps, local: Set[str]) -> None:
+    code = src.code or ""
+    for m in _PHP_USE.finditer(code):
+        if code.count("{", 0, m.start()) > code.count("}", 0, m.start()):
+            continue   # `use SomeTrait;` inside a class body
+        name = m.group(1)
+        if name in local:
+            continue
+        deps.add(name, "import", False, src.path, src.line_of(m.start(1)))
+
+
+def _swift_imports(src: _Src, deps: _Deps, local: Set[str]) -> None:
+    for m in _SWIFT_IMPORT.finditer(src.code or ""):
+        name = m.group(1)
+        if name in local:
+            continue
+        deps.add(name, "import", name in _SWIFT_STD, src.path, src.line_of(m.start(1)))
 
 
 # ===================================================================================== entry points
@@ -3198,6 +3531,13 @@ def _main_blocks(src: _Src, syms: List[_Sym]) -> List[Tuple[int, int]]:
             close = _match(src.code, m.end() - 1, "{", "}", limit=200000)
             end = src.line_of(close) if close >= 0 else src.n
             found.append((src.line_of(m.start()), end))
+    elif lang == "swift" and src.code is not None:
+        # `@main struct App { ... }`: the attributed type is the program start.
+        for m in re.finditer(r"(?m)^[ \t]*@main\b", src.code):
+            line = src.line_of(m.start())
+            hit = next((s for s in syms if line <= s.start_line <= line + 3 and s.kind in _CONTAINER_KINDS), None)
+            if hit is not None:
+                found.append((hit.start_line, hit.end_line))
     for s in syms:
         if src.is_test or s.test_case or s.name.lower().startswith("test"):
             continue
@@ -3245,12 +3585,24 @@ def _entry_points(srcs: List[_Src], symbols: List[Symbol], deps: _Deps,
         parts = src.path.split("/")
         base = parts[-1]
         stem = base.rsplit(".", 1)[0].lower() if "." in base else base.lower()
+        dirs = [d.lower() for d in parts[:-1]]
+        head = min(src.n, _ENTRY_SPAN_LINES)
         if base == "__main__.py":
-            spans.add((src.path, 1, min(src.n, _ENTRY_SPAN_LINES)))
+            spans.add((src.path, 1, head))
         elif stem in _ENTRY_STEMS and (len(parts) == 1 or (len(parts) == 2 and parts[0] in ("src", "public"))):
             if src.lang in CODE_LANGUAGES or (src.lang == "html" and stem == "index"):
                 if not blocks:
-                    spans.add((src.path, 1, min(src.n, _ENTRY_SPAN_LINES)))
+                    spans.add((src.path, 1, head))
+        elif blocks or _vendored(src.path) or any(d in _TEST_DIRS or d.endswith(_TEST_DIR_SUFFIXES) for d in dirs):
+            continue
+        elif src.lang in _DEEP_ENTRY_STEMS.get(stem, ()) and len(parts) <= 4:
+            spans.add((src.path, 1, head))                      # src/App/Program.cs, Sources/App/main.swift
+        elif len(parts) == 2 and dirs[0] in _BIN_DIRS and src.lang in CODE_LANGUAGES and src.lang != "shell":
+            spans.add((src.path, 1, head))                      # bin/<tool>: a Ruby, PHP or Python script
+        elif len(parts) == 3 and parts[0] == "src" and parts[1] == "bin" and src.lang == "rust":
+            spans.add((src.path, 1, head))                      # src/bin/<tool>.rs
+        elif len(parts) == 3 and parts[0] == "cmd" and stem == "main" and src.lang == "go":
+            spans.add((src.path, 1, head))                      # cmd/<tool>/main.go (no func main found)
     paths = set(by_path)
     for _manifest, target in deps.scripts:
         module, _sep, attr = target.partition(":")
@@ -3486,9 +3838,9 @@ def analyze_repo(name: str, path: str, url: str) -> RepoFacts:
                 if file_blocks:
                     main_blocks[src.path] = file_blocks
         src.release()
-    for src in srcs:   # Java and Kotlin imports, now that every declared package is known
-        if src.lang in ("java", "kotlin") and src.kind in ("code", "test") and src.code is not None:
-            _guarded(src.path, None, _java_imports, src, deps, context.java_packages)
+    for src in srcs:   # Java, Kotlin, C# and PHP imports, now that every declared package is known
+        if src.lang in ("java", "kotlin", "csharp", "php") and src.kind in ("code", "test") and src.code is not None:
+            _guarded(src.path, None, _late_imports, src, deps, context)
     dependencies = _guarded("dependencies", [], deps.result)
     symbols, test_count = _guarded("symbols", ([], 0), _assemble_symbols, srcs, found_syms)
     constants = _guarded("constants", [], _constants, srcs, symbols, candidates)
@@ -3605,9 +3957,23 @@ def _main_identifiers(facts: RepoFacts) -> Set[str]:
     return state.main_identifiers
 
 
+_DIFF_MAX_LINES = 2000   # lines kept per file and side of a commit diff
+
+
+def _history_file(path: str) -> bool:
+    """Files whose changed lines count as history: code and tests. Lock files, data, documents,
+    configuration and vendored code are left out of commit diffs (a `package-lock.json` rewrite holds
+    thousands of identifiers nobody wrote)."""
+    if _vendored(path):
+        return False
+    lower = path.rsplit("/", 1)[-1].lower()
+    return _classify(path, _ext(lower) in _BINARY_EXTS, _language(path, None, True)) in ("code", "test")
+
+
 def commit_diff(facts: RepoFacts, sha: str) -> CommitDiff:
-    """Added and removed lines of one commit (cached). `identifiers_removed` only holds identifiers
-    that no longer exist anywhere on main (history-only knowledge)."""
+    """Added and removed lines of one commit (cached), for code and test files only, at most
+    _DIFF_MAX_LINES per file and side. `identifiers_removed` only holds identifiers that no longer
+    exist anywhere on main (history-only knowledge)."""
     full = sha
     parents = 1
     for c in facts.commits:
@@ -3620,7 +3986,8 @@ def commit_diff(facts: RepoFacts, sha: str) -> CommitDiff:
         _DIFFS.move_to_end(key)
         return hit
     try:
-        diff = gitrepo.diff(facts.path, full, parents, _main_identifiers(facts))
+        diff = gitrepo.diff(facts.path, full, parents, _main_identifiers(facts), keep=_history_file,
+                            max_lines=_DIFF_MAX_LINES)
     except gitrepo.GitError:
         diff = CommitDiff(sha=full, added={}, removed={}, identifiers_added=[], identifiers_removed=[])
     _DIFFS[key] = diff

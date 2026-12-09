@@ -478,3 +478,13 @@ def test_binary_and_crlf_logs(tmp_path):
 def test_deterministic():
     for _cid, result in _sample_results():
         assert parse_build(result) == parse_build(result)
+
+
+def test_empty_build_log_and_run_output(tmp_path):
+    """A build that printed nothing: both files exist and are empty (status is still what the result says)."""
+    facts = _facts(tmp_path, build_log="", run_output="")
+    assert facts.status == "success" and facts.build_log == "" and facts.run_output == ""
+    assert (facts.tests_total, facts.tests_passed, facts.tests_failed, facts.test_summary_line) == (None, None, None, None)
+    assert facts.error_lines == [] and facts.missing_files == []
+    checker = evidence.EvidenceChecker("", "", {"demo": str(tmp_path)}, {"demo": [facts.build_log]})
+    assert checker.is_valid(evidence.build("demo")) and not checker.is_valid(evidence.build("demo", "anything"))

@@ -865,3 +865,386 @@ def test_large_files_are_listed_but_not_parsed(tmp_path, monkeypatch):
     assert info["big.py"].lines == 400 == checker.line_count("demo", "big.py")
     assert [s.name for s in facts.symbols] == ["g"]
     assert "big.py" not in facts.cache and R.read_text(facts, "big.py").startswith("def f0")
+
+
+# ------------------------------------------------------------------------ unfamiliar ecosystems (stress fixes)
+
+
+def test_ruby_symbols_tests_dependencies_and_entry_points(tmp_path):
+    files = {
+        "lib/paint.rb": (b"require 'json'\n"
+                         b"require 'set'\n"
+                         b"require_relative 'paint/version'\n"
+                         b"require 'rainbow'\n"
+                         b"\n"
+                         b"module Paint\n"
+                         b"  MAX_WIDTH = 80\n"
+                         b"  NAME = \"paint\".freeze\n"
+                         b"\n"
+                         b"  class Brush\n"
+                         b"    def initialize(width)\n"
+                         b"      @width = width\n"
+                         b"    end\n"
+                         b"\n"
+                         b"    def self.default\n"
+                         b"      new(MAX_WIDTH)\n"
+                         b"    end\n"
+                         b"\n"
+                         b"    def paint(text)\n"
+                         b"      text.center(@width) # 'end' inside a comment\n"
+                         b"    rescue StandardError\n"
+                         b"      text\n"
+                         b"    end\n"
+                         b"\n"
+                         b"    def empty?\n"
+                         b"      @width.zero?\n"
+                         b"    end\n"
+                         b"\n"
+                         b"    def size = @width\n"
+                         b"\n"
+                         b"    private\n"
+                         b"\n"
+                         b"    def helper; 1; end\n"
+                         b"  end\n"
+                         b"end\n"
+                         b"\n"
+                         b"def top_level\n"
+                         b"  Paint::Brush.default.paint(\"x\")\n"
+                         b"end\n"),
+        "lib/paint/version.rb": b"module Paint\n  VERSION = '1.0.0'\nend\n",
+        "spec/paint_spec.rb": (b"require 'rspec'\n"
+                               b"require 'paint'\n"
+                               b"\n"
+                               b"RSpec.describe Paint::Brush do\n"
+                               b"  it \"paints centered\" do\n"
+                               b"    expect(Paint::Brush.default.paint(\"a\")).to include(\"a\")\n"
+                               b"  end\n"
+                               b"\n"
+                               b"  it 'is empty at zero' do\n"
+                               b"    expect(Paint::Brush.new(0).empty?).to be true\n"
+                               b"  end\n"
+                               b"end\n"),
+        "Gemfile": b"source \"https://rubygems.org\"\ngemspec\ngem \"rake\"\n",
+        "paint.gemspec": (b"Gem::Specification.new do |s|\n  s.name = \"paint\"\n  s.add_dependency \"rainbow\"\n"
+                          b"  s.add_development_dependency \"rspec\"\nend\n"),
+        "bin/paint": b"#!/usr/bin/env ruby\nrequire \"paint\"\nputs Paint::Brush.default.paint(ARGV.join(\" \"))\n",
+    }
+    path = _make_repo(tmp_path / "ruby", files)
+    facts, checker = _analyze(path)
+    for s in facts.symbols:
+        assert _span_ok(checker, facts, s.path, s.start_line, s.end_line), s
+    by = {(s.path, s.name): s for s in facts.symbols}
+    assert facts.primary_language == "ruby"
+    module = by[("lib/paint.rb", "Paint")]
+    assert module.kind == "class" and (module.start_line, module.end_line) == (6, 35)
+    brush = by[("lib/paint.rb", "Brush")]
+    assert brush.kind == "class" and (brush.start_line, brush.end_line, brush.container) == (10, 34, "Paint")
+    assert (by[("lib/paint.rb", "initialize")].start_line, by[("lib/paint.rb", "initialize")].end_line) == (11, 13)
+    default = by[("lib/paint.rb", "default")]
+    assert (default.kind, default.container, default.end_line) == ("method", "Brush", 17)
+    paint = by[("lib/paint.rb", "paint")]
+    assert (paint.start_line, paint.end_line) == (19, 23)   # the rescue clause belongs to the method
+    assert (by[("lib/paint.rb", "empty?")].start_line, by[("lib/paint.rb", "empty?")].end_line) == (25, 27)
+    assert (by[("lib/paint.rb", "size")].start_line, by[("lib/paint.rb", "size")].end_line) == (29, 29)
+    assert (by[("lib/paint.rb", "helper")].start_line, by[("lib/paint.rb", "helper")].end_line) == (33, 33)
+    top = by[("lib/paint.rb", "top_level")]
+    assert (top.kind, top.container, top.start_line, top.end_line) == ("function", None, 37, 39)
+    assert "paint" in top.calls and "default" in top.calls
+    kinds = {f.path: f.kind for f in facts.files}
+    assert kinds["spec/paint_spec.rb"] == "test" and kinds["paint.gemspec"] == "config" and kinds["bin/paint"] == "code"
+    assert facts.test_files == ["spec/paint_spec.rb"] and facts.test_count_static == 2
+    deps = {d.name: d for d in facts.dependencies}
+    assert deps["json"].stdlib and deps["set"].stdlib and not deps["rainbow"].stdlib and not deps["rspec"].stdlib
+    assert deps["rainbow"].source == "manifest" and deps["rake"].source == "manifest"
+    assert "paint" not in deps and "paint/version" not in deps
+    assert {"Gemfile", "paint.gemspec"} <= set(facts.manifests)
+    consts = {c.name: c.value for c in facts.constants}
+    assert consts["MAX_WIDTH"] == "80" and consts["NAME"] == '"paint"' and consts["VERSION"] == "'1.0.0'"
+    assert "default" in next(c.used_in for c in facts.constants if c.name == "MAX_WIDTH")
+    assert "bin/paint" in {e.path for e in facts.entry_points}
+
+
+def test_swift_package_targets_imports_and_main(tmp_path):
+    files = {
+        "Package.swift": (b"// swift-tools-version:5.5\n"
+                          b"import PackageDescription\n"
+                          b"\n"
+                          b"let package = Package(\n"
+                          b"    name: \"Files\",\n"
+                          b"    dependencies: [\n"
+                          b"        .package(url: \"https://github.com/apple/swift-argument-parser\", from: \"1.0.0\"),\n"
+                          b"        .package(name: \"Rainbow\", url: \"https://github.com/onevcat/Rainbow.git\", from: \"4.0.0\"),\n"
+                          b"    ],\n"
+                          b"    targets: [\n"
+                          b"        .target(name: \"Files\", dependencies: []),\n"
+                          b"        .executableTarget(name: \"FilesCLI\", dependencies: [\"Files\"]),\n"
+                          b"        .testTarget(name: \"FilesTests\", dependencies: [\"Files\"]),\n"
+                          b"    ]\n"
+                          b")\n"),
+        "Sources/Files/Folder.swift": (b"import Foundation\n"
+                                       b"\n"
+                                       b"let defaultDepth = 3\n"
+                                       b"\n"
+                                       b"public struct Folder {\n"
+                                       b"    static let maxEntries = 1000\n"
+                                       b"    public let path: String\n"
+                                       b"\n"
+                                       b"    public func subfolders() -> [Folder] {\n"
+                                       b"        return []\n"
+                                       b"    }\n"
+                                       b"}\n"
+                                       b"\n"
+                                       b"extension Folder {\n"
+                                       b"    func contains(_ name: String) -> Bool {\n"
+                                       b"        return subfolders().isEmpty\n"
+                                       b"    }\n"
+                                       b"}\n"),
+        "Sources/FilesCLI/main.swift": (b"import Files\n"
+                                        b"import ArgumentParser\n"
+                                        b"\n"
+                                        b"@main\n"
+                                        b"struct FilesCLI {\n"
+                                        b"    static func main() {\n"
+                                        b"        print(Folder(path: \".\").subfolders())\n"
+                                        b"    }\n"
+                                        b"}\n"),
+        "Tests/FilesTests/FolderTests.swift": (b"import XCTest\n"
+                                               b"@testable import Files\n"
+                                               b"\n"
+                                               b"final class FolderTests: XCTestCase {\n"
+                                               b"    func testSubfolders() {\n"
+                                               b"        XCTAssertTrue(Folder(path: \".\").subfolders().isEmpty)\n"
+                                               b"    }\n"
+                                               b"    func testContains() {\n"
+                                               b"        XCTAssertFalse(Folder(path: \".\").contains(\"x\"))\n"
+                                               b"    }\n"
+                                               b"}\n"),
+    }
+    path = _make_repo(tmp_path / "swift", files)
+    facts, checker = _analyze(path)
+    for s in facts.symbols:
+        assert _span_ok(checker, facts, s.path, s.start_line, s.end_line), s
+    by = {(s.path, s.name): s for s in facts.symbols}
+    assert facts.primary_language == "swift"
+    assert by[("Sources/Files/Folder.swift", "Folder")].kind == "struct"
+    assert by[("Sources/Files/Folder.swift", "contains")].container == "Folder"
+    deps = {d.name: d for d in facts.dependencies}
+    assert deps["swift-argument-parser"].source == "manifest" and deps["Rainbow"].source == "manifest"
+    assert deps["Foundation"].stdlib and deps["XCTest"].stdlib and not deps["ArgumentParser"].stdlib
+    assert "Files" not in deps and "PackageDescription" not in deps
+    kinds = {f.path: f.kind for f in facts.files}
+    assert kinds["Package.swift"] == "config" and kinds["Tests/FilesTests/FolderTests.swift"] == "test"
+    assert facts.test_count_static == 2
+    consts = {c.name: c.value for c in facts.constants}
+    assert consts == {"defaultDepth": "3", "maxEntries": "1000"}
+    entries = {e.path: (e.start_line, e.end_line) for e in facts.entry_points}
+    assert entries["Sources/FilesCLI/main.swift"] == (5, 9)   # the @main type
+    assert facts.manifests == ["Package.swift"]
+
+
+def test_csharp_usings_namespaces_program_and_test_project(tmp_path):
+    files = {
+        "src/App/Program.cs": (b"using System;\n"
+                               b"using System.Collections.Generic;\n"
+                               b"using Newtonsoft.Json;\n"
+                               b"using App.Core;\n"
+                               b"\n"
+                               b"var runner = new Runner();\n"
+                               b"runner.Run();\n"),
+        "src/App/App.csproj": (b"<Project Sdk=\"Microsoft.NET.Sdk\">\n  <ItemGroup>\n"
+                               b"    <PackageReference Include=\"Newtonsoft.Json\" Version=\"13.0.1\" />\n"
+                               b"  </ItemGroup>\n</Project>\n"),
+        "src/App/Core/Runner.cs": (b"using System;\n"
+                                   b"\n"
+                                   b"namespace App.Core\n"
+                                   b"{\n"
+                                   b"    public class Runner\n"
+                                   b"    {\n"
+                                   b"        public const int Retries = 3;\n"
+                                   b"\n"
+                                   b"        public void Run()\n"
+                                   b"        {\n"
+                                   b"            Console.WriteLine(Retries);\n"
+                                   b"        }\n"
+                                   b"    }\n"
+                                   b"}\n"),
+        "tests/App.Tests/RunnerTests.cs": (b"using Xunit;\n"
+                                           b"using App.Core;\n"
+                                           b"\n"
+                                           b"namespace App.Tests;\n"
+                                           b"\n"
+                                           b"public class RunnerTests\n"
+                                           b"{\n"
+                                           b"    [Fact]\n"
+                                           b"    public void RunDoesNotThrow()\n"
+                                           b"    {\n"
+                                           b"        new Runner().Run();\n"
+                                           b"    }\n"
+                                           b"}\n"),
+        "tests/App.Tests/App.Tests.csproj": (b"<Project Sdk=\"Microsoft.NET.Sdk\">\n  <ItemGroup>\n"
+                                             b"    <PackageReference Include=\"xunit\" Version=\"2.4.1\" />\n"
+                                             b"  </ItemGroup>\n</Project>\n"),
+        "tests/App.Tests/Helpers/Fixture.cs": b"namespace App.Tests.Helpers;\n\npublic class Fixture { }\n",
+    }
+    path = _make_repo(tmp_path / "csharp", files)
+    facts, checker = _analyze(path)
+    assert facts.primary_language == "csharp"
+    deps = {d.name: d for d in facts.dependencies}
+    assert deps["System"].stdlib and deps["System.Collections.Generic"].stdlib
+    assert not deps["Newtonsoft.Json"].stdlib and deps["Newtonsoft.Json"].source == "manifest"
+    assert not deps["Xunit"].stdlib and deps["xunit"].source == "manifest"
+    assert not any(name.startswith("App") for name in deps)
+    assert facts.test_files == ["tests/App.Tests/Helpers/Fixture.cs", "tests/App.Tests/RunnerTests.cs"]
+    assert facts.test_count_static == 1
+    assert "src/App/Program.cs" in {e.path for e in facts.entry_points}
+    assert {c.name: c.value for c in facts.constants} == {"Retries": "3"}
+    assert sorted(facts.manifests) == ["src/App/App.csproj", "tests/App.Tests/App.Tests.csproj"]
+
+
+def test_rust_crate_uses_tests_and_binaries(tmp_path):
+    files = {
+        "Cargo.toml": (b"[package]\nname = \"lazy-demo\"\nversion = \"0.1.0\"\n\n[dependencies]\nserde = \"1\"\n\n"
+                       b"[dev-dependencies]\nproptest = \"1\"\n"),
+        "src/lib.rs": (b"use std::collections::HashMap;\n"
+                       b"use serde::Serialize;\n"
+                       b"use crate::util::helper;\n"
+                       b"pub mod util;\n"
+                       b"\n"
+                       b"pub const MAX: usize = 10;\n"
+                       b"\n"
+                       b"pub struct Cache { map: HashMap<String, String> }\n"
+                       b"\n"
+                       b"impl Cache {\n"
+                       b"    pub fn get(&self, k: &str) -> Option<&String> { self.map.get(k) }\n"
+                       b"}\n"
+                       b"\n"
+                       b"#[cfg(test)]\n"
+                       b"mod tests {\n"
+                       b"    use super::*;\n"
+                       b"    #[test]\n"
+                       b"    fn gets_nothing() {\n"
+                       b"        assert!(Cache { map: HashMap::new() }.get(\"x\").is_none());\n"
+                       b"    }\n"
+                       b"}\n"),
+        "src/util.rs": b"use crate::MAX;\n\npub fn helper() -> usize { MAX }\n",
+        "src/main.rs": b"use lazy_demo::Cache;\n\nfn main() {\n    println!(\"{}\", lazy_demo::util::helper());\n}\n",
+        "src/bin/tool.rs": b"fn main() {\n    println!(\"tool\");\n}\n",
+        "tests/integration_test.rs": b"use lazy_demo::Cache;\n\n#[test]\nfn works() {\n    let _ = Cache;\n}\n",
+    }
+    path = _make_repo(tmp_path / "rust", files)
+    facts, checker = _analyze(path)
+    assert facts.primary_language == "rust"
+    deps = {d.name: d for d in facts.dependencies}
+    assert deps["std"].stdlib and not deps["serde"].stdlib and deps["serde"].source == "manifest"
+    assert deps["proptest"].source == "manifest"
+    assert not {"crate", "super", "util", "lazy_demo", "lazy-demo"} & set(deps)
+    assert facts.test_files == ["tests/integration_test.rs"] and facts.test_count_static == 2
+    entries = {e.path for e in facts.entry_points}
+    assert {"src/main.rs", "src/bin/tool.rs"} <= entries and "src/lib.rs" not in entries
+    assert {c.name: c.value for c in facts.constants} == {"MAX": "10"}
+
+
+def test_kotlin_imports_without_semicolons_and_gradle_tests(tmp_path):
+    files = {
+        "build.gradle.kts": (b"dependencies {\n    implementation(\"com.squareup.okhttp3:okhttp:4.9.0\")\n"
+                             b"    testImplementation(\"org.junit.jupiter:junit-jupiter:5.8.2\")\n}\n"),
+        "src/main/kotlin/demo/App.kt": (b"package demo\n"
+                                        b"\n"
+                                        b"import kotlinx.coroutines.runBlocking\n"
+                                        b"import java.io.File\n"
+                                        b"import demo.util.Helper as H\n"
+                                        b"import okhttp3.OkHttpClient\n"
+                                        b"\n"
+                                        b"fun main() {\n"
+                                        b"    runBlocking { println(H.go()) }\n"
+                                        b"}\n"),
+        "src/main/kotlin/demo/util/Helper.kt": b"package demo.util\n\nobject Helper {\n    fun go(): Int = 1\n}\n",
+        "src/test/kotlin/demo/AppTest.kt": (b"package demo\n\nimport org.junit.jupiter.api.Test\n\n"
+                                            b"class AppTest {\n    @Test\n    fun runs() {\n        main()\n    }\n}\n"),
+    }
+    path = _make_repo(tmp_path / "kotlin", files)
+    facts, checker = _analyze(path)
+    assert facts.primary_language == "kotlin"
+    deps = {d.name: d for d in facts.dependencies}
+    assert not deps["kotlinx.coroutines"].stdlib and deps["java.io"].stdlib
+    assert deps["okhttp3"].source == "import" and deps["okhttp"].source == "manifest"
+    assert deps["junit-jupiter"].source == "manifest" and deps["org.junit.jupiter.api"].source == "import"
+    assert not any(name.startswith("demo") for name in deps)
+    assert facts.test_files == ["src/test/kotlin/demo/AppTest.kt"] and facts.test_count_static == 1
+    assert "src/main/kotlin/demo/App.kt" in {e.path for e in facts.entry_points}
+
+
+def test_php_namespaces_composer_autoload_and_index(tmp_path):
+    files = {
+        "composer.json": (b"{\n  \"require\": {\"php\": \">=7.4\", \"nikic/fast-route\": \"^1.3\"},\n"
+                          b"  \"require-dev\": {\"phpunit/phpunit\": \"^9\"},\n"
+                          b"  \"autoload\": {\"psr-4\": {\"App\\\\\": \"src/\"}}\n}\n"),
+        "src/Router.php": (b"<?php\n"
+                           b"namespace App;\n"
+                           b"\n"
+                           b"use FastRoute\\RouteCollector;\n"
+                           b"use Psr\\Log\\LoggerInterface;\n"
+                           b"use App\\Support\\Helper;\n"
+                           b"\n"
+                           b"class Router {\n"
+                           b"    use Helper;\n"
+                           b"    const MAX_ROUTES = 100;\n"
+                           b"\n"
+                           b"    public function dispatch(string $uri): array {\n"
+                           b"        return [$uri];\n"
+                           b"    }\n"
+                           b"}\n"),
+        "src/Support/Helper.php": b"<?php\nnamespace App\\Support;\n\ntrait Helper {\n    public function log(): void {}\n}\n",
+        "public/index.php": (b"<?php\nrequire __DIR__ . '/../vendor/autoload.php';\n\nuse App\\Router;\n\n"
+                             b"(new Router())->dispatch($_SERVER['REQUEST_URI']);\n"),
+        "tests/RouterTest.php": (b"<?php\nnamespace App\\Tests;\n\nuse PHPUnit\\Framework\\TestCase;\nuse App\\Router;\n\n"
+                                 b"class RouterTest extends TestCase {\n    public function testDispatch(): void {\n"
+                                 b"        $this->assertSame(['/'], (new Router())->dispatch('/'));\n    }\n}\n"),
+    }
+    path = _make_repo(tmp_path / "php", files)
+    facts, checker = _analyze(path)
+    assert facts.primary_language == "php"
+    deps = {d.name: d for d in facts.dependencies}
+    assert {"FastRoute", "Psr", "PHPUnit"} <= set(deps) and deps["nikic/fast-route"].source == "manifest"
+    assert "App" not in deps and "Helper" not in deps and "php" not in deps
+    assert facts.test_files == ["tests/RouterTest.php"] and facts.test_count_static == 1
+    assert "public/index.php" in {e.path for e in facts.entry_points}
+    by = {(s.path, s.name): s for s in facts.symbols}
+    assert by[("src/Router.php", "dispatch")].container == "Router"
+    assert {c.name: c.value for c in facts.constants} == {"MAX_ROUTES": "100"}
+
+
+def test_commit_diff_skips_lock_files_data_and_caps_lines(tmp_path, monkeypatch):
+    lock_v1 = ("{\n" + "".join('  "pkg_%d": {"version": "1.%d.0", "resolved_from_%d": true},\n' % (k, k, k)
+                                for k in range(300)) + '  "end": 1\n}\n').encode("utf-8")
+    big_v1 = b"".join(b"def gen_%d():\n    return %d\n" % (k, k) for k in range(1500))
+    root = tmp_path / "lock"
+    path = _make_repo(root, {"app.py": b"def old_name():\n    return 1\n", "package-lock.json": lock_v1,
+                             "data/rows.csv": b"old_column,other\n1,2\n", "gen.py": big_v1})
+    _commit(root, {"app.py": b"def new_name():\n    return 1\n", "package-lock.json": b"{}\n",
+                   "data/rows.csv": b"new_column\n1\n", "gen.py": b"def gen_0():\n    return 0\n"}, "rewrite")
+    monkeypatch.setattr(R, "_DIFF_MAX_LINES", 100)
+    facts, _checker = _analyze(path)
+    diff = R.commit_diff(facts, facts.commits[1].sha)
+    assert set(diff.removed) == {"app.py", "gen.py"} and set(diff.added) == {"app.py"}   # gen.py kept its first lines
+    assert diff.identifiers_removed and "old_name" in diff.identifiers_removed
+    assert not any(name.startswith(("pkg_", "resolved_from", "old_column")) for name in diff.identifiers_removed)
+    assert len(diff.removed["gen.py"]) == 100 and diff.removed["gen.py"][0][0] == 3
+    assert R._history_file("src/app.py") and R._history_file("Sources/App/main.swift") and R._history_file("lib/x.rb")
+    assert not R._history_file("package-lock.json") and not R._history_file("node_modules/x/index.js")
+    assert not R._history_file("README.md") and not R._history_file("assets/logo.png")
+
+
+def test_root_tests_c_and_cmake_project(tmp_path):
+    files = {
+        "CMakeLists.txt": b"cmake_minimum_required(VERSION 3.10)\nproject(parson C)\nadd_library(parson parson.c)\n"
+                          b"find_package(Threads REQUIRED)\nadd_executable(tests tests.c)\n",
+        "parson.c": b"#include \"parson.h\"\n\nint parson_parse(const char *s) {\n    return s[0] == '{';\n}\n",
+        "parson.h": b"int parson_parse(const char *s);\n",
+        "tests.c": b"#include \"parson.h\"\n\nstatic void test_parse(void) {\n}\n\nint main(void) {\n    test_parse();\n    return 0;\n}\n",
+    }
+    path = _make_repo(tmp_path / "cproj", files)
+    facts, _checker = _analyze(path)
+    assert facts.primary_language == "c" and facts.test_files == ["tests.c"] and facts.test_count_static == 1
+    assert facts.manifests == ["CMakeLists.txt"] and [d.name for d in facts.dependencies] == ["Threads"]
+    assert [e.path for e in facts.entry_points] == []   # main in a test file is not the program start

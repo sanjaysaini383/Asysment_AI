@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 import subprocess
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 from . import config
 from .model import Commit, CommitDiff, CommitFile
@@ -127,11 +127,14 @@ def log(repo_path: str) -> List[Commit]:
     return commits
 
 
-def diff(repo_path: str, sha: str, parents: int, main_identifiers: Optional[set] = None) -> CommitDiff:
+def diff(repo_path: str, sha: str, parents: int, main_identifiers: Optional[set] = None,
+         keep: Optional[Callable[[str], bool]] = None, max_lines: int = 0) -> CommitDiff:
     """Added and removed lines of one commit (against its first parent; root commits against empty).
 
     `main_identifiers`: identifiers present anywhere on main; used to mark removed identifiers that
-    no longer exist (history-only knowledge).
+    no longer exist (history-only knowledge). `keep(path)` says which files' lines are collected
+    (default all); `max_lines` caps the lines kept per file and side (0: no cap), so one commit that
+    rewrites a lock file or a generated file of tens of thousands of lines stays cheap to use.
     """
     if parents == 0:
         args = ["show", "--format=", "--unified=0", "--no-renames", "--no-ext-diff", sha]
@@ -141,13 +144,16 @@ def diff(repo_path: str, sha: str, parents: int, main_identifiers: Optional[set]
     added: Dict[str, List[Tuple[int, str]]] = {}
     removed: Dict[str, List[Tuple[int, str]]] = {}
     old_path = new_path = None
+    old_ok = new_ok = False
     old_no = new_no = 0
     for line in out.splitlines():
         if line.startswith("--- "):
             old_path = None if line[4:] == "/dev/null" else line[4:].split("/", 1)[-1]
+            old_ok = old_path is not None and (keep is None or keep(old_path))
             continue
         if line.startswith("+++ "):
             new_path = None if line[4:] == "/dev/null" else line[4:].split("/", 1)[-1]
+            new_ok = new_path is not None and (keep is None or keep(new_path))
             continue
         hunk = _HUNK.match(line)
         if hunk:
@@ -155,10 +161,12 @@ def diff(repo_path: str, sha: str, parents: int, main_identifiers: Optional[set]
             new_no = int(hunk.group(3))
             continue
         if line.startswith("+") and new_path is not None:
-            added.setdefault(new_path, []).append((new_no, line[1:]))
+            if new_ok and (not max_lines or len(added.get(new_path, ())) < max_lines):
+                added.setdefault(new_path, []).append((new_no, line[1:]))
             new_no += 1
         elif line.startswith("-") and old_path is not None:
-            removed.setdefault(old_path, []).append((old_no, line[1:]))
+            if old_ok and (not max_lines or len(removed.get(old_path, ())) < max_lines):
+                removed.setdefault(old_path, []).append((old_no, line[1:]))
             old_no += 1
     added_ids = _identifiers(t for rows in added.values() for _n, t in rows)
     removed_ids = _identifiers(t for rows in removed.values() for _n, t in rows)
