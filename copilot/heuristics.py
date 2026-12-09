@@ -108,6 +108,11 @@ define("answer_meets_facts", "Answer-key facts an answer must contain to fully m
        "the question's min_facts (1-3)")
 define("answer_vague_specificity", "Project-specific terms below which an answer counts as vague", 2)
 define("partial_level_drop", "Levels subtracted when an answer only partly meets its question", 1)
+define("answer_rich_specificity", "Project-specific terms that let a paraphrased answer meet a code or design "
+       "question: with at least one answer-key fact, or with reasons for a 'why' question (never for history or "
+       "ownership questions)", 6,
+       "Human-written answer test (tests/personas/): correct answers that explained in words instead of function "
+       "names matched 1 of 2-3 key facts while using 10 or more project terms; vague answers use under 4.")
 
 # ---------------------------------------------------------------------------------------- interview flow
 define("followup_max", "Follow-up questions allowed on one topic", 2)

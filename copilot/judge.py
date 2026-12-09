@@ -37,7 +37,14 @@ from .ingest import repo as repo_ingest
 from .model import Fact, HeuristicRecord, Judgement, Question, RepoFacts
 
 # History questions whose strong answer must show something only the history knows.
-_HISTORY_PROOF_KINDS = ("history_fix", "history_change")
+_HISTORY_PROOF_KINDS = ("history_fix", "history_change", "history_order")
+# Questions whose answer key must be met as it is (ownership needs the real facts, not a fluent account).
+_NO_PARAPHRASE_KINDS = ("history_fix", "history_change", "history_order", "team_part", "contradiction_probe")
+# "Why" questions: reasoning about the project's own parts can meet them without naming the key.
+_DESIGN_KINDS = ("constant_why", "dependency_why", "structure_why")
+# Marks a contradiction probe about the work history (timeline or sole authorship), where "I worked
+# locally" is an excuse, not an admission that a feature is missing.
+_WORK_HISTORY_PROBE = "How did the work on it go over time"
 
 
 def _root_kind(prep: Any, q: Question) -> str:
@@ -393,7 +400,7 @@ def _judge(prep: Any, q: Question, asked: Optional[str], text: str, turn: int, o
             found.extend(_missing_files(ctx, infos, scoring))
         found.extend(_forbidden(ctx, infos))
         if q.kind == "contradiction_probe":
-            acknowledged = bool(_ACK.search(plain))
+            acknowledged = _WORK_HISTORY_PROBE not in (q.text or "") and bool(_ACK.search(plain))
             if not acknowledged and ctx.repo is not None:
                 found.extend(_fabricated(ctx, infos))
     found = _dedupe_found(found)[:MAX_CONTRADICTIONS]
@@ -410,7 +417,15 @@ def _judge(prep: Any, q: Question, asked: Optional[str], text: str, turn: int, o
     elif acknowledged:
         outcome = "partial"
     elif total:
+        rich = _as_int(value("answer_rich_specificity"), 6)
+        kind = _root_kind(prep, q)
         if len(matched) >= need:
+            outcome = "strong"
+        elif kind not in _NO_PARAPHRASE_KINDS and specificity >= rich and (
+                matched or (kind in _DESIGN_KINDS and causal)):
+            # A paraphrased account: it names some of the key (or, for a "why" question, gives
+            # reasons) and is full of this project's own terms. People explain in words, not in
+            # function names; history questions keep their stricter rule.
             outcome = "strong"
         elif matched or specificity >= 2 * threshold:
             outcome = "partial"
@@ -577,11 +592,47 @@ def _segment(word: str, targets: Set[str], stems: Dict[str, str]) -> List[str]:
     return [p for p in pieces if p]
 
 
+# Plain words people say for the short names programmers write: "the random generator" for makeRng,
+# "fetches the events" for get_events. Answer terms gain the short forms (never the other way round,
+# so an answer-key term never matches a looser word).
+_SAY_FOR_CODE = {
+    "random": ["rng", "rand"], "generator": ["gen"], "message": ["msg"], "messages": ["msg"],
+    "configuration": ["config", "cfg", "conf"], "settings": ["config"], "number": ["num"], "count": ["cnt"],
+    "index": ["idx"], "string": ["str"], "request": ["req"], "response": ["resp", "res"],
+    "temporary": ["tmp", "temp"], "buffer": ["buf"], "pointer": ["ptr"], "initialize": ["init"],
+    "initialise": ["init"], "argument": ["arg"], "arguments": ["args", "arg"], "parameter": ["param"],
+    "parameters": ["params", "param"], "database": ["db"], "connection": ["conn"], "error": ["err"],
+    "value": ["val"], "length": ["len"], "previous": ["prev"], "current": ["cur", "curr"], "maximum": ["max"],
+    "minimum": ["min"], "source": ["src"], "destination": ["dst", "dest"], "position": ["pos"],
+    "character": ["char"], "document": ["doc"], "fetch": ["get"], "fetches": ["get"], "fetched": ["get"],
+    "retrieve": ["get"], "retrieves": ["get"], "reads": ["get", "read"], "returns": ["get"],
+    "creates": ["make", "new", "create"], "builds": ["make", "build"], "removes": ["remove", "delete", "del"],
+    "deletes": ["delete", "remove", "del"], "saves": ["save", "write"], "stores": ["save", "store"],
+    "writes": ["write", "save"], "loads": ["load", "read"], "checks": ["check", "valid", "validate"],
+    "validates": ["valid", "validate", "check"], "formats": ["format"], "prints": ["print", "show"],
+    "shows": ["show", "print", "render"], "draws": ["draw", "render"], "renders": ["render", "draw"],
+    "authentication": ["auth"], "authorization": ["auth"], "application": ["app"],
+    "environment": ["env"], "directory": ["dir"], "function": ["fn", "func"], "callback": ["cb"],
+    "timestamp": ["ts"], "identifier": ["id"], "information": ["info"], "statistics": ["stats"],
+}
+_SAY_FOR_CODE_TERMS = {}
+for _word, _shorts in sorted(_SAY_FOR_CODE.items()):
+    for _term in textutil.terms(_word):
+        _SAY_FOR_CODE_TERMS.setdefault(_term, set()).update(t for s in _shorts for t in textutil.terms(s))
+
+
+def _with_code_words(pool: Set[str]) -> Set[str]:
+    out = set(pool)
+    for term in pool:
+        out.update(_SAY_FOR_CODE_TERMS.get(term, ()))
+    return out
+
+
 def _pool(text: str, targets: Set[str], fact_terms: Optional[Set[str]] = None) -> Set[str]:
     """The terms of a text, plus the known terms hidden in lower-case words written as one word. A
     split counts when it gives two known terms or an answer-key term, so that ordinary words
-    ("however") do not turn into project terms."""
-    pool = textutil.term_set(text)
+    ("however") do not turn into project terms. Plain words gain the short names code uses for them."""
+    pool = _with_code_words(textutil.term_set(text))
     if not targets:
         return pool
     stems: Dict[str, str] = {}
