@@ -9,7 +9,9 @@ behind the organizers' harness in any of the three submission forms.
 
 1. Add the starter kit as a Kaggle dataset (or copy it to `/content/starter-kit` on Colab).
 2. Optional: add this repository as a dataset too. Otherwise the first cell clones it from
-   GitHub at `REPO_REF`. **Before submitting, set `REPO_REF` to the full id of the submitted commit.**
+   GitHub and checks out the tag `submission` (`REPO_REF`), which marks the submitted commit:
+   `git tag -f submission && git push -f origin submission` after the last commit. If the tag is
+   missing, the notebook falls back to `main`.
 3. Run all cells. The last cell is exactly `run(Copilot())`; the candidate, script, mode and
    output folder come from `HARNESS_CANDIDATE`, `HARNESS_SCRIPT`, `HARNESS_MODE`, `HARNESS_OUT`,
    and ranking from `HARNESS_RANK_RUNS`.
