@@ -1,0 +1,45 @@
+{
+  "notes_after_each_turn": true,
+  "turns": [
+    {
+      "question": null,
+      "answer": "selfchat is basically a notes thing for the terminal, like messaging yourself on whatsapp, you type a line and it gets saved with the time and later you can search it or filter by hashtag. When you run it, cli.py builds an argparse parser with the subcommands, say, log, find, pin and the rest, then it looks at which command you typed and calls the matching function with a Store object that points at the notes file, the jsonl one in the home folder unless you pass --file. That function does its thing, like appending a line to the file or printing the notes, and gives back an exit code."
+    },
+    {
+      "question": null,
+      "answer": "That was the thing with a half written last line. If a save got cut off the file ends without a newline, and the next note I added just got written straight after the broken bit on the same line, so when reading back that whole line was invalid json and the new note was gone as well, not only the broken one. I found it when I was testing the broken line handling, I chopped the end off the file in an editor and then added a note and it never showed up. The fix was to check if the file ends with a newline before appending and put one in first if it doesn't."
+    },
+    {
+      "question": null,
+      "answer": "notes.py was the very first version, one file, it looked at sys.argv itself with a chain of ifs for add, list and tags, and the path of the notes file was hardcoded to a json in my home folder. It got annoying because every new option meant more if checks and I could not try things without messing up my real notes. So I turned it into a package with argparse subcommands, renamed add and list to say and log because it felt more like a chat, and added a --file option and an environment variable so I could point it at a throwaway file."
+    },
+    {
+      "question": null,
+      "answer": "Honestly I have not used SQL in these two projects, selfchat just appends json lines to a text file and the game has no database at all. I am doing the DBMS course this semester so I have done SQL in the lab assignments, selects with joins and group by and so on, but nothing in a real project yet. If I did selfchat again with a lot of notes I would probably put them in sqlite, because right now every command reads the whole file from the top and searching would get slow."
+    },
+    {
+      "question": null,
+      "answer": "It takes the seed, the river number basically. It makes the random generator from that seed and builds a fresh state object, the raft sitting in the middle near the bottom with its size, empty lists for rocks and lanterns, time and distance at zero, where the next row of rocks is due which is one row gap away, the gap lane starting in the middle, score zero, three lives, the safe timer at zero and over set to false. It does not change anything outside, it just returns that object, and main.js or the bot keeps it and passes it into stepWorld every step. Same seed means the same river because every random number comes out of that one generator."
+    },
+    {
+      "question": null,
+      "answer": "A rock would sometimes stand still for one step. I was removing rocks that went off the bottom with splice inside the for loop over the rocks, and when you remove item i the next one slides into its place and the loop index skips over it, so that rock did not move that step and was not checked against the raft either. I noticed it while writing the first tests for world.js, the positions after a step were not what I expected, and it probably explains the jitter I had seen sometimes. The fix was to move everything first and then filter out the ones that are gone in a second pass, same thing for the lanterns."
+    },
+    {
+      "question": null,
+      "answer": "Right now every command reads the whole file from the top and rebuilds the dict of notes, so with 100 times more it would be slow and all of it sits in memory. I would keep the append only log for writing because I like that a bad save cannot damage the old notes, but add an index next to it, a small sqlite database or at least a file with the byte offset of every note id, that gets rebuilt from the log when it is missing. Then find and log would ask the index instead of scanning everything, and all() would become a generator that yields notes while reading instead of building one big list. I would also add a compact command that writes a clean file without the removed notes, which the readme already says is missing."
+    },
+    {
+      "question": null,
+      "answer": "I have not really built an ETL pipeline, to be honest. The closest thing is the import-old command in selfchat, it reads the old json list file, goes through every note and writes each one into the new line based file with its old time kept, so it is a tiny extract and load I guess. If I had to do that for real I would do it in batches and keep track of what was already copied, so you can run it again after a failure without getting every note twice."
+    },
+    {
+      "question": null,
+      "answer": "It takes the store, and optionally a read and a write function which are input and print by default, that is so the tests can feed it lines and catch what it prints. It prints a welcome line and the last five notes, then loops reading a line with the > prompt. Empty lines are ignored, a line starting with two slashes gets one stripped and is saved as a normal note, a line with one slash goes to the command handler which does /find, /last, /pin and so on and returns false on /quit which ends the loop, and any other line is saved as a note and it echoes saved with the new id. Ctrl-d or ctrl-c also end it cleanly. It returns 0 at the end, and the only thing it changes is the notes file through the store."
+    },
+    {
+      "question": null,
+      "answer": "Before that one hit on a rock was game over straight away, it just set over to true. My friends who tried it on the phone said it was too harsh, you lose after ten seconds, so I gave the player three lives instead. Now a hit takes one life and then you get a short safe time where rocks cannot hit you again, otherwise touching one rock for a few frames would take all the lives at once. Only when lives reach zero the game ends."
+    }
+  ]
+}

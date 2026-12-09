@@ -1,0 +1,29 @@
+{
+  "notes_after_each_turn": true,
+  "turns": [
+    {
+      "question": null,
+      "answer": "It is a small REST api for tracking parcels like a courier does, you create a parcel and get a tracking code, then you post events like picked up or delivered and you can look one up or list them by status. I did it with only the standard library, http.server and sqlite, no framework. When you run python -m parceltrack, the main file reads --db and --port with argparse, then calls make_server which opens the sqlite file and runs the schema sql so the tables get created if they are missing, and returns the server object. Then it prints the address and sits in serve_forever until you press ctrl-c."
+    },
+    {
+      "question": null,
+      "answer": "The times only have seconds precision, and the seed script adds several events for a parcel really fast so they all got the same occurred_at. The list query picked the latest event with an order by on occurred_at only and limit 1, and with ties sqlite was basically giving me the oldest one, so the list said created when the detail page said delivered. The detail view sorted ascending and took the last one which happened to be right by luck. I added the row id as a second sort key in both places so ties go to the one inserted last, and wrote a store test and an api test that failed before the fix."
+    },
+    {
+      "question": null,
+      "answer": "Before that, do_GET and do_POST each split the url on slashes and had a chain of ifs looking at the pieces, like is the first part parcels and are there two parts or three and so on. Every new endpoint meant editing both of them and it was getting ugly to read. I replaced that with a table of routes, method plus a regex for the path plus the name of the handler, in its own router module, and one dispatch method that all the do_ methods point to. A nice side effect was that a known path with the wrong method now gets a proper 405 with an Allow header instead of a 404, before that DELETE even gave some html 501 page from the base class."
+    },
+    {
+      "question": null,
+      "answer": "That is the POST to /parcels/<code>/events, adding a tracking event to a parcel. It reads the json body and runs the validation, which collects every problem and gives a 400 with the whole list if anything is wrong, like a missing location or a status that is not one of the allowed ones. Then it looks up the parcel by its code and gives 404 if there is none. After that the store checks the status rules and the time, and if the event does not fit, like delivered and then picked up, or a time before the latest event, that comes back as 409 because the request itself is fine, it is the state of the parcel that refuses it. If everything is ok it is 201 with the whole parcel and its history, and a broken json body or a bad content length is also a 400, if something crashes you get a json 500."
+    },
+    {
+      "question": null,
+      "answer": "The first thing was just one script that could add an expense and list them from a json file. Then came the balances with an equal split and the member command for people who never paid anything. Then I switched the money to whole paise because the float split was a paisa off when I checked it by hand, and after that the settle command. Then I broke it into a package with the money, ledger, settle and cli modules and wrote tests, then --among for expenses only some people share, the summary command with the example file, and the last thing was saving through a temp file after we lost our real room file on a full pen drive."
+    },
+    {
+      "question": null,
+      "answer": "It gets the parsed args from argparse, really it only needs the file path out of them. It loads the ledger json, works out the balances for everybody in the room, and hands those to the settle function which turns them into a list of payments, who pays whom and how many paise. Then it just prints each one as a line like Kima pays Ruata 80.00, with the paise turned back into rupees for display, or it says nobody owes anything when the list is empty. It does not write anything back to the file, settle is read only."
+    }
+  ]
+}

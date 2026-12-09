@@ -1,0 +1,45 @@
+{
+  "notes_after_each_turn": true,
+  "turns": [
+    {
+      "question": null,
+      "answer": "SprintBoard is a kanban style task board, you have three columns and you can add cards and drag them around between the columns, node backend with a rest api and plain javascript on the front end. When server.js runs it creates the http server, loads the cards from a json file I think, sets up the api routes for the board and the cards and then listens on port 3000 or whatever PORT is set to. The static files in the public folder get served from the same server."
+    },
+    {
+      "question": null,
+      "answer": "I started with the static html and css for the board in January, then did the store and the json file saving, after that the routing and the api, and drag and drop was the last big thing around March. I wrote all of it myself, I was just committing locally and only pushed it to the remote at the end when it was done, that is why the history looks short."
+    },
+    {
+      "question": null,
+      "answer": "That is the maximum size of a request body, 16 kilobytes. I picked it because card titles are short so nobody needs to send more than that, it is just so somebody cannot send a giant request and fill up the memory. If it was smaller normal requests might start failing, and if it was much bigger you would risk someone sending huge bodies to the server. It sends back a 400 if it is over the limit I think."
+    },
+    {
+      "question": null,
+      "answer": "match takes the method and the path and goes through the list of routes that were registered, when the regex matches it pulls out the params like the card id and returns the handler. If nothing matches at all it gives back 404, and if the path is known but it is the wrong method it gives 405. I think it also returns a 400 when the id is not valid."
+    },
+    {
+      "question": null,
+      "answer": "It takes the list of classes that came out of the csv parser, the semester start date and the optional last day. It builds the ics text line by line, first the calendar header lines, then for every class one event block, a uid made from the index, a timestamp which I set to the sem start so the output is the same on every run, then the start and end made from the first date on or after the sem start that falls on that weekday plus the class time in the Kolkata timezone, then the weekly repeat rule which either counts 16 weeks or runs until the last day, and the course as the summary and the room as the location. It returns one string joined with CRLF line endings because ics files want that. It does not touch the classes or write any file, the cli does the writing."
+    },
+    {
+      "question": null,
+      "answer": "My own timetable has times like 9:00 without the leading zero, and the ics time was made by just removing the colon and adding seconds, so 9:00 came out as T90000 which is one digit short and google calendar refused the whole file. I fixed it in the parser, every time now goes through a small function that checks it looks like a time with a regex and pads the hour to two digits, so by the time it reaches the ics code it is always 09:00. I also made the parser check the day names at the same time, added tests, and changed a few rows in the sample csv to 9:00 so the sample covers it."
+    },
+    {
+      "question": null,
+      "answer": "It was my own real timetable csv, I had typed the morning classes as 9:00 instead of 09:00 like in the sample. The tool ran fine, but when I imported the file into google calendar it rejected it, because the start time of those classes came out as T90000 which is not a valid time. The sample file only had 09:00 rows so I never saw it before that."
+    },
+    {
+      "question": null,
+      "answer": "I would move the cards out of the json file into a proper database, maybe postgres, because writing the whole file on every change will not work with many users. And probably add some caching and run more than one server behind a load balancer."
+    },
+    {
+      "question": null,
+      "answer": "index.html is the page for the board, it has the header and the three columns, todo, doing and done, and it loads the css and the javascript files. The cards are added by the javascript. I would improve the layout on mobile and maybe use flexbox better."
+    },
+    {
+      "question": null,
+      "answer": "First I made the html and css for the board with the three columns, then the server with the api, and the drag and drop at the end."
+    }
+  ]
+}
