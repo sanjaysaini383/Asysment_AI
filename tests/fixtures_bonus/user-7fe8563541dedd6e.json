@@ -1,0 +1,15 @@
+{
+ "body": {
+  "bio": null,
+  "created_at": "2013-05-23T00:00:00Z",
+  "html_url": "https://github.com/dev-07-golf",
+  "id": 1006,
+  "login": "dev-07-golf",
+  "name": null,
+  "public_repos": 45,
+  "type": "User"
+ },
+ "kind": "user",
+ "status": 200,
+ "url": "https://api.github.com/users/dev-07-golf"
+}

@@ -1,0 +1,15 @@
+{
+ "body": {
+  "bio": null,
+  "created_at": "2010-06-06T00:00:00Z",
+  "html_url": "https://github.com/dev-58-foxtrot",
+  "id": 1057,
+  "login": "dev-58-foxtrot",
+  "name": null,
+  "public_repos": 90,
+  "type": "User"
+ },
+ "kind": "user",
+ "status": 200,
+ "url": "https://api.github.com/users/dev-58-foxtrot"
+}

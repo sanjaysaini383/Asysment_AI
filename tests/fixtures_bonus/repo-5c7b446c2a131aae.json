@@ -1,0 +1,32 @@
+{
+ "body": {
+  "archived": false,
+  "created_at": "2012-08-05T00:00:00Z",
+  "default_branch": "master",
+  "description": "Fictional repository 059, an offline test fixture.",
+  "disabled": false,
+  "fork": false,
+  "forks_count": 51,
+  "full_name": "dev-58-foxtrot/foxtrot-api",
+  "html_url": "https://github.com/dev-58-foxtrot/foxtrot-api",
+  "id": 5059,
+  "language": "Haskell",
+  "name": "foxtrot-api",
+  "owner": {
+   "html_url": "https://github.com/dev-58-foxtrot",
+   "id": 1057,
+   "login": "dev-58-foxtrot",
+   "type": "User"
+  },
+  "private": false,
+  "pushed_at": "2026-03-17T00:00:00Z",
+  "size": 380,
+  "stargazers_count": 150,
+  "topics": [],
+  "updated_at": "2026-12-05T00:00:00Z",
+  "visibility": "public"
+ },
+ "kind": "repo",
+ "status": 200,
+ "url": "https://api.github.com/repos/dev-58-foxtrot/foxtrot-api"
+}
