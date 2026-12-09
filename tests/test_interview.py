@@ -1057,6 +1057,7 @@ def test_enough_evidence_rules(stubs, monkeypatch):
     prep = _controlled_prep(stubs.questions)
     first = [q for q in prep.bank if q.project == prep.projects[0].project.name]
     other = [q for q in prep.bank if q.project == prep.projects[1].project.name and q.area == "understanding"][0]
+    other_own = [q for q in prep.bank if q.project == prep.projects[1].project.name and q.area == "ownership"][0]
     by_area = {}
     for q in first:
         by_area.setdefault(q.area, []).append(q)
@@ -1071,9 +1072,11 @@ def test_enough_evidence_rules(stubs, monkeypatch):
     _add_turn(state, by_area["job_fit"][0])
     assert not interview.enough_evidence(prep, state), "the second project has no turn yet"
     _add_turn(state, other)
+    assert not interview.enough_evidence(prep, state), "the second project's authorship is not tested yet"
+    _add_turn(state, other_own)
     assert interview.enough_evidence(prep, state)
     reply = interview.suggest(prep, state)
-    assert reply["question"] is None and reply["reason"].startswith("Enough evidence after 6 questions")
+    assert reply["question"] is None and reply["reason"].startswith("Enough evidence after 7 questions")
     assert state.ended
 
     # One ownership turn is not enough while another ownership question is left.
@@ -1089,12 +1092,12 @@ def test_enough_evidence_rules(stubs, monkeypatch):
     named = dataclasses.replace(plan[0], id="p0-named", text="How does %s show %s?" % (
         prep.projects[0].project.name, ", ".join(labels)))
     state = InterviewState(mode="ai_only")
-    for question in [named] + plan[1:] + [other]:
+    for question in [named] + plan[1:] + [other, other_own]:
         _add_turn(state, question)
     assert interview.enough_evidence(prep, state)
     assert "must-have requirements are covered" in interview._stop_reason(prep, state)
     state = InterviewState(mode="ai_only")
-    for question in plan + [other]:
+    for question in plan + [other, other_own]:
         _add_turn(state, question, answer="I used %s." % ", ".join(labels))
     assert not interview.enough_evidence(prep, state), "naming the requirements in an answer covers nothing"
 
@@ -1102,7 +1105,7 @@ def test_enough_evidence_rules(stubs, monkeypatch):
     no_design = dataclasses.replace(prep, bank=[q for q in prep.bank if q.area != "design_reasoning"])
     state = InterviewState(mode="ai_only")
     for question in [by_area["understanding"][0], by_area["ownership"][0], by_area["ownership"][1],
-                     by_area["job_fit"][0], other]:
+                     by_area["job_fit"][0], other, other_own]:
         _add_turn(state, question)
     assert interview.enough_evidence(no_design, state)
     assert not interview.enough_evidence(prep, state)
@@ -1118,8 +1121,9 @@ def test_a_single_empty_answer_does_not_settle_an_area(stubs, monkeypatch):
         if q.project == p0.project.name:
             first.setdefault(q.area, []).append(q)
     other = [q for q in prep.bank if q.project == prep.projects[1].project.name and q.area == "understanding"][0]
+    other_own = [q for q in prep.bank if q.project == prep.projects[1].project.name and q.area == "ownership"][0]
     answered = [first["understanding"][0], first["ownership"][0], first["design_reasoning"][0],
-                first["ownership"][1], other]
+                first["ownership"][1], other, other_own]
 
     state = InterviewState(mode="ai_only")
     for question in answered:
@@ -1135,6 +1139,7 @@ def test_a_single_empty_answer_does_not_settle_an_area(stubs, monkeypatch):
     _add_turn(state, first["ownership"][0], "empty", answer="")
     for question in [first["design_reasoning"][0], first["ownership"][1], first["job_fit"][0], other]:
         _add_turn(state, question)
+    _add_turn(state, other_own, "empty", answer="")
     assert not interview.enough_evidence(prep, state), "an empty ownership answer does not support ownership"
 
 
@@ -1149,12 +1154,13 @@ def test_ai_only_targets_what_keeps_the_interview_open(stubs, monkeypatch):
     monkeypatch.setattr(stubs.questions, "schedule", lambda p: list(order), raising=False)
     state, calls = run_interview(prep, "ai_only", lambda turn, q, text: "" if turn == 3 else "Some answer about it.")
     asked_ids = [j.question.id for j in state.judgements]
-    assert asked_ids == [q.id for q in order[:6]] + [order[7].id], "the planned ownership question that no " \
-        "longer helps is skipped for the open design point"
+    # The second project's authorship was not tested yet, so its planned ownership question is asked;
+    # then the open design point is targeted, and the interview ends.
+    assert asked_ids == [q.id for q in order[:8]], asked_ids
     final = [reply for name, reply in calls if name == "suggest"][-1]
-    assert final["question"] is None and final["reason"].startswith("Enough evidence after 7 questions")
+    assert final["question"] is None and final["reason"].startswith("Enough evidence after 8 questions")
     targeted = [reply for name, reply in calls if name == "suggest"][6]
-    assert targeted["reason"].startswith("Still open before the interview can end: design reasoning.")
+    assert targeted["reason"].startswith("Still open before the interview can end: design reasoning")
 
 
 def test_a_weak_answer_does_not_make_a_verified_claim_discussed(stubs):

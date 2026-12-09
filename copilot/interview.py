@@ -213,9 +213,19 @@ def _pick_open_point(prep: Prep, state: InterviewState, pool: _Pool) -> Optional
     areas, projects = _open_points(prep, state, pool)
     if not areas and not projects:
         return None
+    owned = _ownership_open(prep, state, pool)
 
     def helps(question: Question) -> bool:
-        return question.area in areas or any(_same_project(question, p) for p in projects)
+        if question.area in areas:
+            return True
+        # A project that was already discussed but whose authorship was not tested needs an ownership
+        # question; a project not discussed at all takes any question.
+        def fits(p: ProjectPrep) -> bool:
+            if p not in owned or question.kind in _OWNERSHIP_TEST_KINDS or question.area == "ownership":
+                return True
+            return not any(j.question is not None and _same_project(j.question, p) for j in state.judgements)
+
+        return any(_same_project(question, p) and fits(p) for p in projects)
 
     names = [_label(a) for a in areas] + [p.project.name for p in projects]
     lead = "Still open before the interview can end: %s." % ", ".join(names)
@@ -557,7 +567,9 @@ def _claim_turn(state: InterviewState, p: ProjectPrep, check) -> Optional[Tuple[
     whose question probed the claim, or whose answer names its key terms. A verified claim prefers a
     strong or partial answer; a contradicted claim prefers the turn that probed it; then the earliest."""
     wanted = _claim_terms(check)
-    need = min(2, len(wanted))
+    # A long claim is "discussed" only when the answer names three of its terms: two common words
+    # ("drag", "card") are said about the project anyway.
+    need = min(3 if len(wanted) >= 6 else 2, len(wanted))
     found: List[Tuple[Tuple[int, int, int], Judgement, str]] = []
     for j in state.judgements:
         answer = j.answer or ""
@@ -723,13 +735,41 @@ def _open_points(prep: Prep, state: InterviewState, pool: _Pool) -> Tuple[List[s
     if _job_status(prep, state, turns, coverable) is None:
         wanted.add("job_fit")
     projects = []
+    owned = _ownership_open(prep, state, pool)
     for p in prep.projects:
         if p.repo is None:
             continue
         on_project = [j for j in state.judgements if j.question is not None and _same_project(j.question, p)]
-        if not _settled(on_project, pool.project_available(p)):
+        # Author needs `author_min_positive` good answers on a project: keep it open until it had that
+        # many answered turns (or three turns, or nothing left to ask), so it is not left Inconclusive
+        # just because the interview ended early.
+        enough = _answered_count(on_project) >= int(heuristics.value("author_min_positive")) \
+            or len(on_project) >= 3 or not pool.project_available(p)
+        if not enough or p in owned:
             projects.append(p)
     return [a for a in AREAS if a in wanted], projects
+
+
+# Questions that test whether the candidate wrote the project (not only whether they understand it).
+_OWNERSHIP_TEST_KINDS = ("history_fix", "history_change", "history_order", "team_part", "contradiction_probe")
+
+
+def _ownership_open(prep: Prep, state: InterviewState, pool: _Pool) -> List[ProjectPrep]:
+    """Projects with a repository whose authorship was not tested yet although an ownership question is
+    ready for them: an AI-only interview does not end before each one got that question (within 10)."""
+    out = []
+    for p in prep.projects:
+        if p.repo is None:
+            continue
+        tested = any(j.question is not None and _same_project(j.question, p) and
+                     (j.question.kind in _OWNERSHIP_TEST_KINDS or j.question.area == "ownership")
+                     for j in state.judgements)
+        if tested:
+            continue
+        if any(pool.fresh(q) and _same_project(q, p) and (q.kind in _OWNERSHIP_TEST_KINDS or q.area == "ownership")
+               for q in pool.schedule() + pool.bank()):
+            out.append(p)
+    return out
 
 
 def _job_status(prep: Prep, state: InterviewState, turns: Dict[str, List[Judgement]],
